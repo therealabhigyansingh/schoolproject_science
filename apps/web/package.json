@@ -1,0 +1,33 @@
+{
+  "name": "@sci/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@sci/core-math": "workspace:*",
+    "@sci/kernel": "workspace:*",
+    "@sci/engine-annotate": "workspace:*",
+    "@sci/engine-physics": "workspace:*",
+    "@sci/engine-chemistry": "workspace:*",
+    "@sci/ui": "workspace:*",
+    "@sci/compositions": "workspace:*",
+    "@sci/sims": "workspace:*",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router-dom": "^7.0.1"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^7.0.0",
+    "@testing-library/react": "^16.3.2",
+    "@vitejs/plugin-react": "^4.3.3",
+    "jsdom": "^25.0.1",
+    "typescript": "^5.6.3",
+    "vite": "^6.0.1"
+  }
+}

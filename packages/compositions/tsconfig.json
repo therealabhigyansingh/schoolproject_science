@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "jsx": "react-jsx"
+  },
+  "include": ["src"],
+  "references": [
+    { "path": "../core-math" },
+    { "path": "../kernel" },
+    { "path": "../engine-physics" },
+    { "path": "../engine-chemistry" },
+    { "path": "../engine-annotate" },
+    { "path": "../ui" }
+  ]
+}

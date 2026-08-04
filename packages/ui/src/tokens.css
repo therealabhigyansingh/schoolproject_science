@@ -1,0 +1,188 @@
+/**
+ * Design tokens (PLAN.md §8). Three colour families that must never mix:
+ *
+ *   --brand-*  UI chrome, navigation, primary actions (blue)
+ *   --accent-* highlight / energy / active state (yellow)
+ *   --sci-*    scientific-domain semantics used INSIDE simulation viewports
+ *              (charge sign, temperature, generic gas identity, etc.)
+ *
+ * Per-substance colours (CuSO4 blue, KMnO4 purple, oxygenated vs
+ * deoxygenated blood...) are NOT tokens here — they are runtime LAB data
+ * owned by each engine's registry (see @sci/engine-chemistry Substance,
+ * @sci/core-math color.ts) because they need perceptual mixing at runtime,
+ * which a static CSS variable cannot do. The --sci-* tokens below are only
+ * the small set of cross-domain semantic colours reused verbatim by many
+ * simulations (a "+" charge is the same red everywhere, a flow arrow is the
+ * same colour everywhere).
+ *
+ * Accessibility (PLAN.md §8): yellow fails WCAG contrast on white — use it
+ * only on dark surfaces or paired with dark text via --accent-on-light.
+ * Blue/yellow is also the worst pair for tritanopia: never encode meaning by
+ * hue alone inside a --sci-* context; pair with shape/pattern/label.
+ */
+
+:root {
+  /* ---- brand (blue): UI chrome only, never simulation content ---- */
+  --brand-50: #eef4ff;
+  --brand-100: #d9e7ff;
+  --brand-200: #b3ceff;
+  --brand-300: #85adff;
+  --brand-400: #5687f5;
+  --brand-500: #3563e0;
+  --brand-600: #274ac2;
+  --brand-700: #1f3a9c;
+  --brand-800: #1c3078;
+  --brand-900: #192a5e;
+
+  /* ---- accent (yellow): highlight / energy / active state ---- */
+  --accent-50: #fffbea;
+  --accent-100: #fff3c4;
+  --accent-200: #ffe58a;
+  --accent-300: #ffd351;
+  --accent-400: #ffbe24;
+  --accent-500: #f5a30a;
+  --accent-600: #d38304;
+  --accent-700: #a86306;
+  --accent-800: #874e0c;
+  --accent-900: #71400f;
+  /* Safe accent-on-light text pairing (dark text over a light accent chip). */
+  --accent-on-light-bg: var(--accent-200);
+  --accent-on-light-text: var(--accent-900);
+
+  /* ---- neutral / surface / text ---- */
+  --neutral-0: #ffffff;
+  --neutral-50: #f7f8fa;
+  --neutral-100: #eef0f4;
+  --neutral-200: #dfe3ea;
+  --neutral-300: #c3c9d4;
+  --neutral-400: #9aa2b1;
+  --neutral-500: #717a8c;
+  --neutral-600: #545c6e;
+  --neutral-700: #3c4356;
+  --neutral-800: #262b3a;
+  --neutral-900: #14172236;
+  --neutral-950: #0b0d15;
+
+  --surface-canvas: var(--neutral-50);
+  --surface-raised: var(--neutral-0);
+  --surface-sunken: var(--neutral-100);
+  --surface-overlay: var(--neutral-0);
+  --border-default: var(--neutral-200);
+  --border-strong: var(--neutral-300);
+
+  --text-primary: var(--neutral-900);
+  --text-secondary: var(--neutral-600);
+  --text-tertiary: var(--neutral-500);
+  --text-on-brand: var(--neutral-0);
+  --text-on-accent: var(--accent-900);
+  --text-link: var(--brand-600);
+
+  --focus-ring: var(--brand-400);
+
+  /* ---- scientific-domain semantic colours (cross-simulation, generic) ---- */
+  --sci-positive-charge: #d64545;
+  --sci-negative-charge: #2f6fd6;
+  --sci-neutral-charge: #6b7280;
+  --sci-heat: #e2632c;
+  --sci-cold: #3f9fd6;
+  --sci-flow-arrow: #2f6fd6;
+  --sci-light-ray: #f5c518;
+  --sci-oxygen: #e2432c;
+  --sci-carbon-dioxide: #5b6472;
+  --sci-water: #3f9fd6;
+  --sci-acidic: #d6453f;
+  --sci-basic: #3f7fd6;
+  --sci-neutral-ph: #3fae5c;
+  --sci-danger: #c62828;
+  --sci-success: #2e7d32;
+
+  /* ---- typography ---- */
+  --font-sans:
+    'Inter', 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --font-numeric-feature: 'tnum' 1; /* tabular numerals on every live readout — PLAN.md §8 */
+
+  /* ---- spacing (4px base) ---- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+
+  --shadow-sm: 0 1px 2px rgba(11, 13, 21, 0.06);
+  --shadow-md: 0 4px 12px rgba(11, 13, 21, 0.08);
+  --shadow-lg: 0 12px 32px rgba(11, 13, 21, 0.12);
+
+  /* ---- motion (PLAN.md §8): every duration answers "what does this teach?" ---- */
+  --motion-fast: 150ms;
+  --motion-base: 250ms;
+  --motion-slow: 400ms;
+  --motion-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface-canvas: var(--neutral-950);
+    --surface-raised: var(--neutral-900);
+    --surface-sunken: #0f1220;
+    --surface-overlay: var(--neutral-800);
+    --border-default: var(--neutral-800);
+    --border-strong: var(--neutral-700);
+
+    --text-primary: var(--neutral-50);
+    --text-secondary: var(--neutral-300);
+    --text-tertiary: var(--neutral-400);
+    --text-link: var(--brand-300);
+  }
+}
+
+/* Explicit theme override (data-theme on the root) always wins over the media query. */
+:root[data-theme='dark'] {
+  --surface-canvas: var(--neutral-950);
+  --surface-raised: var(--neutral-900);
+  --surface-sunken: #0f1220;
+  --surface-overlay: var(--neutral-800);
+  --border-default: var(--neutral-800);
+  --border-strong: var(--neutral-700);
+  --text-primary: var(--neutral-50);
+  --text-secondary: var(--neutral-300);
+  --text-tertiary: var(--neutral-400);
+  --text-link: var(--brand-300);
+}
+
+:root[data-theme='light'] {
+  --surface-canvas: var(--neutral-50);
+  --surface-raised: var(--neutral-0);
+  --surface-sunken: var(--neutral-100);
+  --surface-overlay: var(--neutral-0);
+  --border-default: var(--neutral-200);
+  --border-strong: var(--neutral-300);
+  --text-primary: var(--neutral-900);
+  --text-secondary: var(--neutral-600);
+  --text-tertiary: var(--neutral-500);
+  --text-link: var(--brand-600);
+}
+
+/*
+ * Decorative UI motion is suppressed for reduced-motion users; simulation
+ * content itself is deliberately NOT touched here (PLAN.md §8) — a
+ * per-simulation speed control + step-frame button is the correct reduced-
+ * motion affordance for the content layer, not a global animation kill.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .motion-decorative {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,0 +1,26 @@
+.sci-readout {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.sci-readout:last-child {
+  border-bottom: none;
+}
+
+.sci-readout__label {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.sci-readout__value {
+  font-family: var(--font-mono);
+  font-feature-settings: var(--font-numeric-feature);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}

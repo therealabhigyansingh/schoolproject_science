@@ -1,0 +1,14 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/core-math" },
+    { "path": "packages/kernel" },
+    { "path": "packages/engine-annotate" },
+    { "path": "packages/engine-physics" },
+    { "path": "packages/engine-chemistry" },
+    { "path": "packages/ui" },
+    { "path": "packages/compositions" },
+    { "path": "packages/sims" },
+    { "path": "apps/web" }
+  ]
+}

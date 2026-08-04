@@ -1,0 +1,23 @@
+{
+  "name": "@sci/compositions",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "dependencies": {
+    "@sci/core-math": "workspace:*",
+    "@sci/kernel": "workspace:*",
+    "@sci/engine-physics": "workspace:*",
+    "@sci/engine-chemistry": "workspace:*",
+    "@sci/engine-annotate": "workspace:*",
+    "@sci/ui": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}
