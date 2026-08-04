@@ -26,7 +26,15 @@ export function RayOpticsBenchView({ config }: RayOpticsBenchViewProps) {
   );
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 'var(--space-6)', height: '100%', minHeight: 0 }}>
+    // align-items:'start' is deliberate: without it, grid's default
+    // align-items:stretch forces both columns to the SAME height (the
+    // taller one's), which then squeezes whichever column has less natural
+    // content shorter than what it needs — its content overflows the
+    // shrunk box and collides with whatever sits below it. 'start' lets
+    // each column size to its own content independently; if that makes the
+    // page taller than the viewport, app-shell__main's overflow:auto
+    // scrolls it, which is what we want instead of an overlap.
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 'var(--space-6)', alignItems: 'start' }}>
       <Panel title={config.title}>
         <div style={{ flex: 1, minHeight: 380 }}>
           <SceneStage ref={stageRef} viewBox={[0, 0, BENCH.viewBoxWidth, BENCH.viewBoxHeight]} ariaLabel={sim.describeState()} />
@@ -35,7 +43,7 @@ export function RayOpticsBenchView({ config }: RayOpticsBenchViewProps) {
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>{sim.describeState()}</p>
       </Panel>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', minHeight: 0, overflow: 'auto' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         <Panel title="Parameters">
           <ParamControls controller={sim.params} />
         </Panel>

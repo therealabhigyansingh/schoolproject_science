@@ -26,7 +26,12 @@ export function ReactionVesselBenchView({ config }: ReactionVesselBenchViewProps
   );
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 'var(--space-6)', height: '100%', minHeight: 0 }}>
+    // align-items:'start' is deliberate — see the equivalent comment in
+    // RayOpticsBenchView.tsx. Without it, grid's default align-items:stretch
+    // forces both columns to match heights, squeezing whichever has less
+    // natural content shorter than it needs and causing its content to
+    // overflow into whatever sits below it.
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 'var(--space-6)', alignItems: 'start' }}>
       <Panel title={config.title}>
         <div style={{ flex: 1, minHeight: 380 }}>
           <SceneStage ref={stageRef} viewBox={[0, 0, STAGE.viewBoxWidth, STAGE.viewBoxHeight]} ariaLabel={sim.describeState()} />
@@ -40,7 +45,7 @@ export function ReactionVesselBenchView({ config }: ReactionVesselBenchViewProps
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>{sim.describeState()}</p>
       </Panel>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', minHeight: 0, overflow: 'auto' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         <Panel title="Reagents">
           <ParamControls controller={sim.params} />
         </Panel>
