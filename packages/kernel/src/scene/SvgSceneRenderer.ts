@@ -46,6 +46,15 @@ export class SvgSceneRenderer {
   }
 
   unmount(): void {
+    // Must actually remove the DOM nodes we created, not just forget about
+    // them — React 19 StrictMode mounts, cleans up, and remounts every
+    // component once in dev to surface exactly this kind of bug. Clearing
+    // only the bookkeeping map left the first pass's elements orphaned but
+    // still attached, so the remount's fresh render (finding nothing in an
+    // empty `elements` map) built a second complete copy on top of them.
+    for (const el of this.elements.values()) {
+      el.remove();
+    }
     this.root = null;
     this.elements.clear();
     this.parents.clear();

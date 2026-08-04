@@ -26,7 +26,7 @@ export function ReactionVesselBenchView({ config }: ReactionVesselBenchViewProps
   );
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 'var(--space-6)', height: '100%' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 'var(--space-6)', height: '100%', minHeight: 0 }}>
       <Panel title={config.title}>
         <div style={{ flex: 1, minHeight: 380 }}>
           <SceneStage ref={stageRef} viewBox={[0, 0, STAGE.viewBoxWidth, STAGE.viewBoxHeight]} ariaLabel={sim.describeState()} />
@@ -40,7 +40,7 @@ export function ReactionVesselBenchView({ config }: ReactionVesselBenchViewProps
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>{sim.describeState()}</p>
       </Panel>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', minHeight: 0, overflow: 'auto' }}>
         <Panel title="Reagents">
           <ParamControls controller={sim.params} />
         </Panel>

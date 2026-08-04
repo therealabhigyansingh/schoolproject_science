@@ -8,6 +8,14 @@
   flex-direction: column;
   gap: var(--space-4);
   container-type: inline-size; /* PLAN.md §8: laid out by own width, not viewport */
+  /* Flex/grid items default to min-height:auto, which lets a panel's content
+     (e.g. the diagram's 380px-min scene stage) refuse to shrink and force
+     its row/track taller than the space actually allotted to it — visually
+     spilling into whatever comes after it in the page. min-height:0 lets
+     the panel shrink to its assigned space instead; the page scrolls
+     (app-shell__main has overflow:auto) rather than overlapping. */
+  min-height: 0;
+  min-width: 0;
 }
 
 .sci-panel__title {
