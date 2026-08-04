@@ -17,6 +17,7 @@
     "@sci/engine-chemistry": "workspace:*",
     "@sci/ui": "workspace:*",
     "@sci/compositions": "workspace:*",
+    "@sci/content": "workspace:*",
     "@sci/sims": "workspace:*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

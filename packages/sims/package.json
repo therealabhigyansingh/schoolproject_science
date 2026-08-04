@@ -6,15 +6,8 @@
   "exports": {
     ".": "./src/index.ts"
   },
-  "peerDependencies": {
-    "react": "^19.0.0"
-  },
   "dependencies": {
-    "@sci/core-math": "workspace:*",
-    "@sci/kernel": "workspace:*",
-    "@sci/engine-physics": "workspace:*",
-    "@sci/engine-chemistry": "workspace:*",
-    "@sci/engine-annotate": "workspace:*",
+    "@sci/compositions": "workspace:*",
     "@sci/ui": "workspace:*"
   },
   "scripts": {

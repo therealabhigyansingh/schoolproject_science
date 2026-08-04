@@ -1,33 +1,34 @@
 import { SceneStage, type SceneStageHandle, useSimulationLoop } from '@sci/kernel/react';
 import { Panel, ParamControls, PlaybackControls, Readout } from '@sci/ui';
 import { useMemo, useRef, useSyncExternalStore } from 'react';
+import type { RayOpticsBenchConfig } from './config.js';
 import { BENCH } from './geometry.js';
-import { manifest } from './manifest.js';
-import { ConcaveMirrorSim } from './ConcaveMirrorSim.js';
+import { RayOpticsBenchSim } from './RayOpticsBenchSim.js';
+
+export interface RayOpticsBenchViewProps {
+  config: RayOpticsBenchConfig;
+}
 
 /**
- * Re-renders the readout labels (plain React text, not the scene graph)
- * whenever a parameter changes. The scene itself is refreshed by the
- * running sim loop within one frame regardless — this hook only exists so
- * the small text readouts under the diagram don't lag a param change.
+ * The reusable view half of the ray-optics bench template (PLAN.md §6.1).
+ * A catalog entry using this template supplies only a config object — this
+ * component (diagram + controls + readouts) is shared by every one of
+ * them.
  */
-function useReadoutRefresh(sim: ConcaveMirrorSim): void {
+export function RayOpticsBenchView({ config }: RayOpticsBenchViewProps) {
+  const sim = useMemo(() => new RayOpticsBenchSim(config), [config]);
+  const stageRef = useRef<SceneStageHandle | null>(null);
+  const controls = useSimulationLoop(sim, stageRef, { autoplay: true });
+
   useSyncExternalStore(
     (onChange) => sim.params.subscribe(onChange),
     () => sim.params.getAll(),
   );
-}
-
-export function P02ConcaveMirrorView() {
-  const sim = useMemo(() => new ConcaveMirrorSim(), []);
-  const stageRef = useRef<SceneStageHandle | null>(null);
-  const controls = useSimulationLoop(sim, stageRef, { autoplay: true });
-  useReadoutRefresh(sim);
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 'var(--space-6)', padding: 'var(--space-6)', height: '100%' }}>
-      <Panel title={manifest.title}>
-        <div style={{ flex: 1, minHeight: 420 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 'var(--space-6)', height: '100%' }}>
+      <Panel title={config.title}>
+        <div style={{ flex: 1, minHeight: 380 }}>
           <SceneStage ref={stageRef} viewBox={[0, 0, BENCH.viewBoxWidth, BENCH.viewBoxHeight]} ariaLabel={sim.describeState()} />
         </div>
         <PlaybackControls controls={controls} />

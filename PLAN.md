@@ -1,10 +1,53 @@
 # Interactive Science Platform — Development Plan
 
-CBSE / NCERT Class 10 Science (Physics, Chemistry, Biology) as an extensible simulation
-platform.
+CBSE / NCERT Class 10 Science (Physics, Chemistry, Biology) — a school project, built as a
+template-driven simulation platform so most of the syllabus can be covered without writing
+a new program per topic.
 
 **Companion document:** [docs/SIMULATION-INVENTORY.md](docs/SIMULATION-INVENTORY.md) — the
-full 149-item simulation inventory, per chapter, with tier and engine dependencies.
+full 149-item simulation inventory, per chapter, with tier, engine, and **template**
+assignment.
+
+---
+
+## 0. Project scope and success criteria (read this first)
+
+**This is a Class 10 CBSE Science school project, demonstrated on classroom smart boards —
+not a commercial EdTech product.** A handful of active sessions at a time (a teacher's
+laptop driving a smart board), not thousands of concurrent users. This section overrides
+anything below it that assumes otherwise; §11 records exactly what changed and why.
+
+**Success criteria:**
+
+> A teacher can open the app, select Class 10 Science → chapter → simulation, adjust a few
+> controls, demonstrate the concept on a smart board, and read the explanation.
+
+**Priorities, in order:**
+
+1. **Breadth over perfection** — visible coverage of the syllabus beats a handful of
+   flawless simulations.
+2. **Working simulations over enterprise architecture** — the architecture exists to serve
+   #1, not the other way round.
+3. **Reuse engines aggressively** — a new simulation should default to being a data entry
+   against an existing template, not a new program.
+4. **Classroom-understandable and impressive** — clear at a glance from the back of a room,
+   on a shared screen, not primarily for solo/mobile use.
+5. **Maximise visible NCERT Class 10 coverage** — the inventory's 149 items are the map;
+   the goal is to light up as much of that map as templates make cheap to reach.
+
+**Explicitly out of scope** — not "later," genuinely not needed at this scale: user
+accounts/authentication, analytics/telemetry, cloud infrastructure or multi-tenant hosting,
+enterprise accessibility compliance (WCAG audit-grade — good defaults are still free and
+kept, see §8), pixel-perfect mobile optimisation, a production-grade non-engineer authoring
+tool, months of QA, and any notion of commercial/SaaS deployment. If a decision below would
+only pay for itself at that scale, it has been cut or downgraded to "cheap default, not a
+project."
+
+**149 is not 149 programs.** Most inventory entries differ from a sibling only in
+reactants/products/colours (chemistry), object/mirror/lens type (physics optics), or which
+organ/process is being shown (biology) — i.e. they are **configuration**, not new behaviour.
+§6 below defines the templates that make this literal: adding a simulation should default to
+writing a data entry, and custom TypeScript should be the exception that needs justifying.
 
 ---
 
@@ -17,8 +60,6 @@ Read directly from the NCERT Class 10 Science textbook (rationalised edition, "R
 - Chemistry: Ch 1–4 · Biology: Ch 5–8, 13 · Physics: Ch 9–12
 - Ch 8 is **Heredity only**. The rationalised edition removed Evolution, Periodic
   Classification of Elements, Sources of Energy, and Management of Natural Resources.
-  Building those would be wasted work — confirm against your target board year before
-  scoping them back in.
 
 Activity density is very uneven, and it should drive effort allocation:
 
@@ -32,9 +73,10 @@ Activity density is very uneven, and it should drive effort allocation:
 | | | | 6 Control and Coordination | 4 |
 | | | | 8 Heredity · 10 Human Eye | 2 each |
 
-Chemistry carries 53 of the 111 activities — nearly half. The chemistry engine is therefore
-*not* the third priority it might feel like; it is the highest-leverage engine in the
-project. That is reflected in the roadmap.
+Chemistry carries 53 of the 111 activities — nearly half, and it is also the subject where
+the "reaction is a data entry" template pays off hardest (§6.2). Expect Chemistry's
+simulation *count* to be the largest, and its *engineering effort* to be disproportionately
+small once the reaction/vessel template exists.
 
 ---
 
@@ -46,16 +88,20 @@ them. Four engines alone still leave every simulation hand-wiring its own render
 control panel, DOM output, and timeline — which is where per-simulation code actually
 accumulates.
 
-So the architecture is five layers, and the bottom one is the real product:
+So the architecture is five layers, and for a school-MVP the **template layer is the one
+that matters most**, because it is the one that turns "add a simulation" into "add a JSON
+entry":
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│  5  Content        lessons, presets, assessments (data)  │
+│  5  Catalog        chapter → sim list, explanations,     │
+│                    presets (data)                        │
 ├──────────────────────────────────────────────────────────┤
-│  4  Compositions   optical bench · lab bench · circuit    │
-│                    canvas · anatomy viewer  (reusable)    │
+│  4  Templates       ray-optics bench · reaction/vessel   │
+│     (compositions)  · circuit board · field viewer ·     │
+│                      anatomy viewer · process timeline   │
 ├──────────────────────────────────────────────────────────┤
-│  3  Engines        physics · chemistry · biology · annotate│
+│  3  Engines         physics · chemistry · biology · annotate│
 ├──────────────────────────────────────────────────────────┤
 │  2  Kernel         loop · PRNG · scene graph · params ·   │
 │                    timeline · anchors · probes            │
@@ -64,13 +110,20 @@ So the architecture is five layers, and the bottom one is the real product:
 └──────────────────────────────────────────────────────────┘
 ```
 
-A new simulation should be: **pick engine systems + declare parameters + assemble a scene +
-attach an annotation track.** No render loop, no DOM code, no bespoke control panel. If a
-simulation needs to write a `<path>` by hand, the layer below it has a gap.
+**When adding a simulation, ask in this order:**
 
-**The KPI for the platform is time-to-add-a-simulation.** Measure it from phase 2 onward.
-If a T2 simulation still takes more than two days by phase 4, the abstraction is wrong and
-should be fixed before more content is poured on top of it.
+1. **Can an existing template represent this as configuration?** (a new mirror position, a
+   new reaction, a new organ label set). If yes — write the data entry, done in under an
+   hour, no PR review of new rendering code needed.
+2. **Does it need a new *template*, reusable by several catalog entries** (e.g. nothing yet
+   draws a circuit — build the circuit template once, then every Ch 11/12 sim is a config
+   against it)? Build the template, not a one-off simulation.
+3. **Only write bespoke, single-purpose TypeScript when the concept genuinely needs new
+   behaviour** no existing template's configuration surface can express (this should be
+   rare — reserved for the ~20 showcase simulations, see §7).
+
+If a simulation needs a hand-written `<path>` or a bespoke control, the layer below it has a
+gap — fix the template, don't special-case the simulation.
 
 ---
 
@@ -78,599 +131,434 @@ should be fixed before more content is poured on top of it.
 
 | Concern | Choice | Why |
 |---|---|---|
-| Language | TypeScript, `strict` | Engine contracts are the product; they must be typed |
+| Language | TypeScript, `strict` | Cheap to keep, catches real bugs, no reason to drop it |
 | UI | React 19 + Vite | Ecosystem, and React is kept *out* of the simulation loop |
 | Rendering | SVG primary, Canvas 2D for particle layers | SVG for resolution independence and per-part control; Canvas only where node count breaks it |
-| Simulation state | Plain TS classes + typed arrays, **outside React** | React re-render per frame is the #1 way this gets slow |
-| UI state | Zustand | Small, no provider tree — introduced when a composition needs cross-component state; Phase 0's two pilots don't yet |
-| Styling | Hand-written CSS per component, against the `tokens.css` custom-property system | See §3.1 — deviates from the original Tailwind choice |
-| UI motion | CSS transitions + Motion (Framer) for chrome only | Never for simulation content — that is the kernel's job |
-| Monorepo | pnpm workspaces | Enforces engine boundaries via package deps |
-| Testing | Vitest (determinism + physics properties + jsdom render-smoke), Playwright (visual regression, from Phase 1) | See §9 |
+| Simulation state | Plain TS classes, **outside React** | React re-render per frame is the #1 way this gets slow, and it was already built this way in Phase 0 — keep it, it isn't extra cost |
+| Styling | Hand-written CSS per component, against the `tokens.css` custom-property system | See Phase 0 §3.1 note (unchanged) |
+| Monorepo | pnpm workspaces | Enforces engine boundaries via package deps; already set up |
+| Testing | Vitest (determinism + a handful of physics/chemistry property tests), jsdom render-smoke per showcase sim | Keep what's cheap (§9); drop what isn't (no Playwright visual regression, no device lab) |
 
-**Do not adopt a general physics library** (matter.js, planck, rapier) as the core. Class 10
-needs ray tracing, nodal circuit analysis, field integration, and compartment flows — almost
-none of which a rigid-body engine provides — and their broad-phase collision and internal
-state make bit-reproducible determinism harder to guarantee than writing the ~1500 lines
-these simulations actually need.
+**Do not adopt a general physics library** (matter.js, planck, rapier). Nothing here changed
+— ray tracing, nodal circuit analysis, and simple compartment flows are still small enough
+to hand-write deterministically, and a rigid-body engine would be the wrong tool regardless
+of project scale.
 
-### 3.1 Deviation: plain CSS instead of Tailwind (decided during Phase 0 build)
-
-The original plan called for Tailwind + CSS custom properties. Implemented instead: hand-written
-CSS per component (`Slider.css`, `Panel.css`, ...), imported alongside its component, entirely
-against the `--brand-*`/`--accent-*`/`--sci-*`/spacing/motion custom-property system in
-`packages/ui/src/tokens.css`. The token system — the part that actually matters for the
-blue/yellow-vs-scientific-colour separation and theming — is unchanged from the original
-design.
-
-**Why:** Tailwind's value in a monorepo comes from utility classes doing the same job in many
-call sites written by many contributors. Phase 0 has ~10 UI components, each meant to be used
-everywhere rather than reimplemented — the opposite shape of what Tailwind optimises for — plus
-Tailwind v4's content-scanning config across packages consumed as source (not pre-built) added
-a real setup tax for no benefit at this component count. Nothing here blocks adopting Tailwind
-later: the tokens are CSS custom properties either way, so a future Tailwind config would consume
-the same `tokens.css` values rather than replace them. Revisit if/when the component count or
-contributor count grows enough that hand-written CSS's per-file overhead starts to bite.
-
-### Package map
+### Package map (unchanged from Phase 0 — keep it)
 
 ```
 packages/
-  core-math/        vec2, matrix, solvers, integrators, seeded PRNG, colour (CIELAB)
+  core-math/        vec2, matrix, solvers, seeded PRNG, colour (CIELAB)
   kernel/           loop, world, scene graph, SVG/Canvas reconciler, params,
                     timeline, anchors, probes
   engine-physics/   optics · particles · fields · circuits · mechanics · waves
-  engine-chemistry/ substances · vessels · reactions · pH · balancer · molecular
+  engine-chemistry/ substances · vessels · reactions · balancer
   engine-biology/   anatomy · processGraph · rhythm · cell · genetics · ecology · growth
   engine-annotate/  arrows · labels · callouts · overlay tracks · auto-layout
-  ui/               design system, controls, plots, layout
-  compositions/     optical-bench · lab-bench · circuit-canvas · anatomy-viewer · compare
-  sims/             one folder per simulation — manifest + scene + annotation track
-  content/          lesson data, presets, question banks
+  ui/               design system, controls, plots, layout, ExplanationPanel
+  compositions/     ← THE TEMPLATES (§6): ray-optics bench, reaction/vessel bench,
+                      circuit board, field viewer, anatomy viewer, process timeline
+  sims/             one folder per CATALOG entry — mostly config, a manifest, and an
+                    explanation; only ~20 "showcase" entries have real custom code
+  content/          chapter/sim catalog (the Subject → Chapter → Simulation tree)
 apps/
-  web/              routing, shell, lesson player, teacher mode
-  authoring/        internal: anchor placement, reaction authoring, preset capture
-tools/
-  svg-pipeline/     Figma/Illustrator SVG → typed part component + anchor extraction
+  web/              routing, shell, catalog navigation, classroom/smart-board mode
 ```
 
-Dependency rule, enforced in CI: engines may depend on `kernel` and `core-math`, never on
-`ui`, never on each other, never on `sims`. `engine-annotate` may depend on nothing but
-`kernel` and `core-math` — this is what keeps it independent of simulation logic.
+Nothing is deleted from the Phase 0 foundation. `tools/svg-pipeline` and `apps/authoring`
+from the original plan are **dropped** (§11) — not enough simulations need bespoke art or a
+non-engineer authoring flow to justify building them for this scope.
 
-**Implementation note:** internal packages are published under the `@sci/*` npm scope
-(`@sci/kernel`, `@sci/engine-physics`, ...) — a neutral placeholder chosen so package naming
-wouldn't block starting the build. It is unrelated to the still-open product-naming decision
-(§11.12); renaming the scope later is a find-and-replace across `package.json` files and
-import specifiers, not an architectural change. Every package's `exports` field points
-directly at its TypeScript source (`"./src/index.ts"`, no build step) and is consumed that
-way by Vite/Vitest — `composite`/`declaration` project-reference output exists for
-incremental `tsc -b` builds and editor tooling, not as the resolution path.
+Dependency rule (unchanged): engines depend on `kernel`/`core-math` only, never on each
+other or on `sims`. `engine-annotate` depends on nothing but `kernel`/`core-math`.
 
 ---
 
-## 4. Layer 2 — the Kernel
+## 4. Layer 2 — the Kernel (built in Phase 0, unchanged)
 
-Seven subsystems. This is the highest-value code in the repo.
+The kernel is already built and is intentionally **not being descoped** — determinism, the
+scene graph, and the parameter system cost nothing extra to keep and are what make the
+template layer (§6) possible at all. Full detail lives in the Phase 0 implementation and
+code comments; summary:
 
-### 4.1 Simulation loop
-Fixed-timestep accumulator at **120 Hz sim / 60 Hz render**, with render-time interpolation
-between the two most recent states. `step(dt)` receives a constant `dt` always — never a
-frame delta. Rendering never mutates simulation state; stepping never touches the DOM.
-
-### 4.2 Determinism contract
-Non-negotiable, and cheap if done from commit one, expensive to retrofit:
-- Every stochastic source is a **seeded PRNG** (mulberry32/PCG) owned by the sim instance.
-  `Math.random()` is banned by lint rule.
-- `Date.now()` / `performance.now()` never enter `step()`. Simulation time only.
-- No iteration over `Set`/`Map` insertion order for anything numeric; use stable arrays.
-- Same seed + same parameter vector + same step count ⇒ **bit-identical state**.
-
-This buys: reproducible bug reports, shareable/deep-linkable simulation states, golden-file
-regression tests, and identical output on a teacher's projector and a student's phone.
-
-### 4.3 World & system graph
-An ECS-lite store: entities as integer handles, components in typed arrays where hot
-(particles) and object maps where not (organs, vessels). Systems declare the components
-they read and write; the scheduler derives a deterministic execution order and fails loudly
-on ambiguity. Not a full ECS — resist that. The point is explicit ordering, not generality.
-
-**Implementation note on "derives a deterministic execution order":** the scheduler builds
-this from *declared* read/write sets plus explicit `after` hints — a topological sort
-(`scheduleSystems` in `kernel/src/world/World.ts`), not static analysis of each system's
-function body (JavaScript gives no reliable way to introspect what a closure actually
-touches). Two systems that both declare a write to the same component, with no `after`
-hint resolving the order, throw at registration time rather than silently picking one —
-that is where "fails loudly on ambiguity" actually lives. This is a smaller claim than
-automatic dependency inference, and it's the honest one.
-
-### 4.4 Parameter system
-Every simulation declares its inputs as data:
-
-```ts
-defineParams({
-  objectDistance: { label: 'Object distance', unit: 'cm', min: 1, max: 120,
-                    default: 30, step: 0.5, sign: 'cartesian' },
-  focalLength:    { label: 'Focal length',    unit: 'cm', min: 5,  max: 40, default: 15 },
-  mirrorType:     { label: 'Mirror', options: ['concave', 'convex'], default: 'concave' },
-})
-```
-
-One declaration produces, for free: the control panel UI, URL serialisation, presets,
-teacher-locked parameters, undo/redo, assessment hooks ("set u = 2f and predict"), and
-value validation. **No simulation ever hand-builds a slider.** This single system is worth
-more to scalability than any of the four engines.
-
-### 4.5 Scene graph → renderer
-Simulations emit a declarative scene description; the kernel reconciles it to SVG. Layers
-carry a `renderHint: 'svg' | 'canvas'` — a layer of 3000 gas particles flips to a Canvas
-overlay sharing the exact same viewBox coordinate space, with no change to simulation code.
-All DOM writes are batched into one rAF; updates prefer `transform` over layout-affecting
-attributes.
-
-### 4.6 Anchor system
-Any scene node can publish named anchors: `heart.leftAtrium.centroid`,
-`lens.opticalCentre`, `nephron.glomerulus.inlet`. Anchors are live — they move with the
-part. The annotation engine, labels, probes, and hotspots all bind to anchors rather than to
-coordinates. **This is the mechanism that makes arrows independent of simulation logic**,
-and it is what allows a T3 annotated figure to be promoted to a T1 simulation later without
-redrawing anything.
-
-### 4.7 Timeline & probes
-- **Timeline**: named, scrubbable, steppable sequences. Play/pause/step/scrub for
-  *everything*, including biological processes. "Story mode" is a timeline plus an
-  annotation track, authored as data.
-- **Probes**: declarative readers over engine state → numeric readouts, live plots, data
-  tables. A V–I graph, a pH meter, and an energy pyramid are all the same primitive.
+- **Fixed-step loop** (120Hz sim / 60Hz render) — `step(dt)` always gets the same `dt`.
+- **Determinism contract** — seeded PRNG only, no wall-clock reads in `step()`. This isn't
+  about reproducing bugs across a large user base; it's what makes "the same demo looks the
+  same every time a teacher runs it" free.
+- **World/ECS-lite** — used lightly; most catalog entries won't need it.
+- **Parameter system** — `defineParams()` → free control panel, no simulation hand-builds a
+  slider. This is the single highest-leverage piece of the kernel for a config-driven
+  catalog: a template's "configuration surface" *is* its param schema plus its manifest.
+- **Scene graph → SVG/Canvas renderer**, **anchors**, **timeline & probes** — unchanged.
 
 ---
 
-## 5. Layer 3 — the four engines
+## 5. Layer 3 — the engines: Class 10 scope, not research-grade
+
+Same four engines as before, but the mandate is now explicit: **each engine only needs to
+correctly demonstrate Class 10 concepts**, not be a physically exhaustive simulator.
+Building past what NCERT asks for is wasted effort here — it's not free at any scope, and at
+this scope it competes directly with breadth (§0 priority 1).
 
 ### 5.1 Physics engine
 
-| Subsystem | Responsibility | Serves |
+| Subsystem | Class 10 scope | Serves |
 |---|---|---|
-| `optics` | Ray, surface (planar/spherical/prism/lens), tracer with reflection, Snell refraction, TIR, and wavelength-dependent dispersion (Cauchy) | Ch 9, Ch 10 — 26 sims |
-| `particles` | The generalised particle system (below) | All four subjects |
-| `fields` | Scalar/vector field sampling + streamline integration + probe placement | Ch 12 field lines, atmospheric refraction, plant tropism gradients |
-| `circuits` | Modified nodal analysis solver: sources, resistors, switches, meters, arbitrary topology | Ch 11, Ch 12, Ch 3 conductivity, electrolysis |
-| `mechanics` | Forces, semi-implicit Euler / RK4, constraints, simple collisions, rotation | Motor, generator, malleability, muscle |
-| `waves` | Wavelength → RGB, spectra, scattering intensity ∝ λ⁻⁴ | Dispersion, rainbow, sky colour, Tyndall, UV/ozone |
+| `optics` | Mirror formula, lens formula, principal-ray construction, New Cartesian sign convention. Snell's law + critical angle for the slab/prism sims. **Not**: dispersion-accurate spectra, aberrations, polarisation. | Ch 9, 10 |
+| `particles` | Gravity/drag/brownian/settle/confine, composed per config (already built, Phase 0). This is the cheapest-to-reuse piece in the project — keep leaning on it for bubbles, gas, precipitate, filings, blood cells. | All subjects |
+| `fields` | Bar magnet / straight wire / loop / solenoid field-line rendering, a compass-needle probe. **Not**: a general PDE field solver. | Ch 12 |
+| `circuits` | Series/parallel resistor networks solved by simple Kirchhoff arithmetic (not full nodal analysis — Class 10 circuits are simple enough that a direct series/parallel reducer is correct and much less code). | Ch 11, 12 |
+| `mechanics` | Just enough for the DC motor/generator (force on a current-carrying rod, simple rotation). No general rigid-body solver. | Ch 12 |
+| `waves` | Wavelength→RGB lookup table, scattering-intensity approximation for the rainbow/sky-colour sims. Table-driven, not physically derived. | Ch 10 |
 
-**The generalised particle subsystem** is the highest-reuse component in the project. One
-implementation, configured by data, never subclassed:
+### 5.2 Chemistry engine (unchanged design, reaffirmed scope)
+
+Still: **a new reaction is a data entry, not code.** `Substance` (LAB colour, state,
+solubility), `Vessel` (derives its own appearance), `ReactionRegistry` (declarative
+reactants/products/effects), `Balancer` (also gates the registry at test time — keep this,
+it's cheap and it's what stops a typo'd reaction from shipping). This is **not** a general
+chemistry simulator: no equilibrium constants, no reaction kinetics, no `molecular`/`pH`
+subsystems beyond what a Class 10 demonstration needs (a qualitative pH/indicator lookup,
+not a titration-curve solver; a simple electron-dot/skeletal renderer for Ch 4, not a
+general molecular graph layout engine).
+
+### 5.3 Biology engine (unchanged design, reaffirmed scope)
+
+`anatomy` (labelled parts + simple cutaway toggle), `processGraph` (small compartment
+flows — heart, digestion, nephron), `rhythm` (phase-sampled cyclic animation — heartbeat,
+breathing), `cell`, `genetics`, `ecology`, `growth`. Simplified SVG assets are fine — clarity
+of the concept matters, anatomical photorealism does not. Reuse the **anatomy viewer** and
+**process timeline** templates (§6.5–6.6) aggressively; almost every biology entry in the
+inventory is one of those two shapes.
+
+### 5.4 Annotation engine (unchanged, keep as-is)
+
+Still the most isolated package, still anchors-in/SVG-out. No scope change — it's small,
+already built, and every template leans on it for labels and flow arrows.
+
+---
+
+## 6. Layer 4 — Templates (the centrepiece of the MVP plan)
+
+This is what changed most from the original plan. Previously, "compositions" were a Phase
+1+ nice-to-have, extracted opportunistically once enough bespoke simulations existed to
+generalise from. **For the MVP, templates are built first and deliberately, before most
+individual catalog entries**, because a catalog entry's cost is supposed to be "write a
+config object," and that's only true once its template exists.
+
+Each template is a `SimulationEngine` subclass (or a small family of them) whose
+constructor takes a typed config object, plus a matching React view. A catalog entry
+(`packages/sims/src/<id>/`) is normally just: a config object, a `manifest.ts`, and an
+`explanation.ts` (§6.7) — no scene-building code, no control panel code.
+
+### 6.1 Ray-optics bench template
+
+One simulation engine, configured by `{ elementKind: 'plane-mirror' | 'curved-mirror' |
+'lens', curveType?: 'concave' | 'convex', focalLength range, object distance/height
+ranges }`. This already exists in embryonic form as the P-02 pilot (`ConcaveMirrorSim`) —
+**generalise it**, don't replace it: fold in `lensImage`/lens ray construction (already
+built in `engine-physics/optics/lens.ts`, just not wired to a scene yet) and a plane-mirror
+case (trivial: image = mirror of object, always virtual/erect/same-size, no ray-formula
+solve needed). One template, driven by config, covers: P-01 (plane mirror), P-02/P-03
+(concave/convex mirror — already true today), P-10/P-11 (convex/concave lens), P-04/P-12
+(formula-only explorer variants — same engine, a plot instead of/alongside the ray diagram),
+P-13 (free-build bench — same engine, no fixed element, multiple elements placed by the
+teacher). That's 7 of the 46 physics inventory items from one template.
+
+### 6.2 Reaction / vessel bench template
+
+Generalises the C-09 pilot (`DoubleDisplacementSim`). Config: `{ reactionId, vesselKind:
+'beaker' | 'test-tube', reagentParams }`. The template owns: vessel rendering (liquid fill,
+turbidity, colour from `Vessel.appearance()`), the particle-layer precipitate/gas-bubble
+visuals, the "mix"/"heat" action buttons, and probe readouts (mass formed, limiting
+reagent). **Every new reaction is a `ReactionRegistry` entry plus one config object** — no
+new rendering code. This one template, once built, is the single highest-leverage piece of
+work in the whole MVP: it directly unlocks the ~38-entry Cluster D (Ch 1–3 wet-lab
+reactions) as data.
+
+### 6.3 Circuit board template
+
+New for the MVP (`circuits` subsystem is currently unbuilt). Config: a fixed or
+teacher-editable list of components (cell, resistor(s) in series/parallel, switch, ammeter,
+voltmeter, bulb) and their values. Renders a simple schematic (not a free-form wiring
+canvas — that's a "nice to have," not needed for a scripted classroom demo) with a live
+current/voltage readout solved by simple series/parallel reduction. Covers Ohm's law,
+series/parallel resistor demos, and the heating-effect sim as config variations.
+
+### 6.4 Field viewer template
+
+New for the MVP. Config: `{ source: 'bar-magnet' | 'straight-wire' | 'loop' | 'solenoid',
+currentDirection, showCompassProbe }`. Renders field lines (precomputed streamlines for each
+source type — table/formula-driven, not a general solver) plus an optional draggable compass
+probe. Covers the Ch 12 field-line demos and, combined with the circuit template for current
+direction, Oersted's experiment and the right-hand thumb rule.
+
+### 6.5 Anatomy viewer template
+
+New for the MVP. Config: `{ diagramId, labels: [{anchorId, text}], cutawayLayers? }`. Renders
+a simplified labelled SVG diagram (heart, nephron, eye, flower, neuron, brain, reproductive
+systems, ...) with the `engine-annotate` label auto-layout doing the leader-line/pill
+placement automatically. Most of Cluster F/G/H's "diagram" entries (as opposed to the
+handful with real process animation, see §6.6) are this template plus a new SVG.
+
+### 6.6 Process timeline template
+
+New for the MVP. Config: `{ steps: [{time, label, highlightAnchors}], processGraph?:
+simple compartment flow for a live readout }`. This is `engine-annotate`'s "story mode"
+(already built) plus `Timeline` (already built), packaged as a reusable composition: click
+play, watch labelled steps reveal in sequence, scrub back and forth. Covers reproduction/
+germination/circulation-style "watch this unfold" simulations without new animation code
+per topic.
+
+### 6.7 Explanation panel (new, shared everywhere)
+
+A single reusable component reading a small data shape attached to every catalog entry's
+manifest:
 
 ```ts
-type ParticleType = {
-  render: { shape, radius, fill, opacity, trail?, glow? }
-  physical: { mass, drag, buoyancy, charge?, radiusCollision? }
-  behaviours: Behaviour[]   // composed, ordered, deterministic
-  lifecycle: { spawn, lifetime?, fadeIn?, fadeOut? }
+explanation: {
+  concept: string;        // 1-2 sentence plain-language summary
+  keyPoints: string[];    // 3-5 bullets a teacher can read aloud
+  formula?: string;       // e.g. "1/v + 1/u = 1/f"
+  ncertRef: string;
 }
 ```
 
-Behaviours compose: `Gravity · Buoyancy · Brownian(seeded) · FlowField · PathFollow ·
-Attract · Repel · Confine(vessel) · Emit · Absorb · Collide · Transform(on-condition)`.
+Rendered next to every simulation, always in the same place, same component. This directly
+serves the success criterion ("...and read the explanation") and costs one component, reused
+by all ~149 catalog entries — the opposite of a per-simulation "content page."
 
-The same system, differently configured, renders: gas molecules, effervescence bubbles,
-precipitate grains, electrons drifting in a conductor, iron filings, red blood cells,
-oxygen/CO₂ in alveoli, water in xylem, neurotransmitters in a synapse, sperm cells, pollen,
-smoke in a Tyndall beam, and energy tokens in a trophic pyramid. **Roughly 45 of the 149
-simulations depend on it.** Build it well, once, early, with a Canvas fallback path from the
-start.
+### 6.8 Classroom / smart-board mode
 
-### 5.2 Chemistry engine
-
-Chemistry is 53 of 111 activities, so the design goal is that **a new reaction is data, not
-code**.
-
-- **`Substance`** — formula, state, density, solubility, molar mass, acid/base strength,
-  phase-change temperatures, and **`labColour` in CIELAB**. Colour mixing must happen in a
-  perceptual space; naive RGB averaging makes CuSO₄ + water look grey and wrong.
-- **`Vessel`** — volume, contents, temperature, headspace gas, turbidity, precipitate load.
-  Computes its own appearance: fill height, colour, opacity, meniscus, layering.
-- **`ReactionRegistry`** — declarative rules:
-  ```ts
-  { reactants: ['Pb(NO3)2'], conditions: ['heat'],
-    products:  ['PbO', 'NO2', 'O2'],
-    effects: [ gasEvolved('NO2', colour: 'brown'), colourChange('white','yellow'),
-               tempDelta(-x), crackling() ] }
-  ```
-  **Effects are declarative and the renderer maps them to visuals** — `gasEvolved` becomes a
-  particle emitter, `precipitate` becomes a settling particle type plus vessel turbidity,
-  `flame` becomes a shader-ish gradient. Adding the ~60 NCERT reactions becomes data entry
-  reviewable by a chemistry teacher who does not read TypeScript.
-- **`Balancer`** — Gaussian elimination over the element-count matrix. Powers the Ch 1
-  balancing tool *and* runs at build time as a test over every reaction in the registry, so
-  an unbalanced equation cannot ship.
-- **`pH`** — strong/weak acid–base equilibria, dilution, titration curves, indicator colour
-  maps (litmus, methyl orange, phenolphthalein, universal).
-- **`molecular`** — atoms, bonds, lone pairs, 2D layout, electron-dot rendering, isomer
-  enumeration, homologous series generation, functional-group detection, IUPAC naming.
-  Serves all 13 of Ch 4 plus ionic bonding in Ch 3.
-
-### 5.3 Biology engine
-
-- **`anatomy`** — registry of parameterised organ/organism parts: named layers, cutaway and
-  exploded states, per-part highlight/isolate/dim, and published anchors. Backed by the SVG
-  asset pipeline (§8).
-- **`processGraph`** — compartments and flows, stepped as a small deterministic ODE system.
-  This one abstraction models blood O₂/CO₂, glucose and ATP, water potential and
-  transpiration pull, glomerular filtration and reabsorption, digestive enzyme action,
-  hormone feedback loops, and heat in a filament. **It is the biology engine's `particles`
-  — the piece with outsized reuse.**
-- **`rhythm`** — phase-based cyclic drivers (heartbeat, breathing, peristalsis, menstrual
-  cycle). Renderers *sample* the phase rather than running their own tweens, which is what
-  keeps the animation and the numeric readouts from drifting apart.
-- **`cell`** — division and morphing: binary and multiple fission, budding, cleavage,
-  gamete formation, membrane deformation via spline blobs (Amoeba pseudopodia).
-- **`genetics`** — alleles, genotype→phenotype maps, Punnett generation, seeded cross
-  sampling, population statistics. Small engine, five simulations, near-zero risk.
-- **`ecology`** — trophic graph, 10% energy transfer, biomagnification propagation, food-web
-  perturbation.
-- **`growth`** — spline/L-system growth for pollen tubes, germination, root and shoot
-  tropism bending, sporangia.
-
-### 5.4 Annotation engine (`engine-annotate`)
-
-Deliberately the most isolated package: **input is anchors + an annotation spec, output is
-SVG. It imports no engine and no simulation.**
-
-- **Paths** — straight, elbow, arc, quadratic/cubic bezier, along-path, circular flow,
-  double-headed, dimension line, curly brace, bracket.
-- **Markers** — arrowheads (open/closed/barbed), chevrons, animated dash flow via
-  `stroke-dashoffset`, particles travelling along a path.
-- **Labels** — leader lines, callout pills, badges, numbered step markers, with
-  **force-based auto-layout and collision avoidance** so labels never overlap the diagram or
-  each other, and auto-flip to the side with free space.
-- **Anchor binding** — subscribes to live anchors, so an arrow pointing at the left ventricle
-  keeps pointing at it while the heart beats. No simulation code is aware the arrow exists.
-- **Overlay tracks** — time-sequenced annotation steps bound to the kernel timeline: step 1
-  highlights the stigma, step 2 draws the pollen tube arrow, step 3 labels the ovule.
-  Pedagogy is authored as data, entirely outside simulation code.
+Kept from the original plan's "teacher mode" idea, because it is now *more* relevant, not
+less: large type, high contrast, a simple three-pane layout (diagram · controls ·
+explanation) that reads from across a room. This is a CSS/layout concern on top of the
+existing design system, not new architecture — a `data-classroom-mode` attribute on the
+root plus token overrides, and default the app to it (there is no "consumer mobile mode" to
+switch away from at this scope).
 
 ---
 
-## 6. Layer 4 — reusable compositions
+## 7. Catalog and coverage target
 
-The bridge between engines and content. Each serves many simulations; each is built once.
+`packages/content` (new) holds a single typed catalog: subject → chapter → simulation,
+built directly from `docs/SIMULATION-INVENTORY.md`, with each entry additionally tagged with
+**which template it uses** and its **polish tier**:
 
-| Composition | Serves | Built on |
-|---|---|---|
-| **Optical bench** | 20 sims (Ch 9, 10) | `optics`, `annotate`, params |
-| **Lab bench / apparatus kit** — test tube, beaker, burner, tripod, delivery tube, trough, electrodes, watch glass, dropper, spatula | ~40 chemistry activities | `chemistry`, `particles`, `anatomy`-style parts |
-| **Circuit canvas** — place, wire, snap, probe | Ch 11, 12, plus Ch 3 conductivity and electrolysis | `circuits`, `annotate` |
-| **Anatomy viewer** — zoom/pan, layer toggles, isolate, hotspot quiz | all ~30 biology diagram sims | `anatomy`, `annotate` |
-| **Plot / graph** | V–I, titration, hormone cycles, energy pyramid, growth curves | probes |
-| **Compare view** — side-by-side or A/B wipe slider | myopic vs corrected, aerobic vs anaerobic, soap vs detergent, kidney vs dialysis | any |
-| **Measurement tools** — ruler, protractor, thermometer, ammeter, voltmeter, pH strip | everywhere | probes |
-| **Timeline scrubber + step narration** | everything | kernel timeline |
-| **Preset / challenge shell** | everything | params |
+| Tier | Meaning | Target count | What it gets |
+|---|---|---|---|
+| **Showcase** | The simulations actually demoed — one or two per chapter, chosen for pedagogical importance | ~20 | Full template capability, tuned defaults, reviewed explanation text, the sims worth spending extra polish time on |
+| **Standard** | Everything else the templates can reach | as many of the remaining ~129 as templates cover | Config-only entry: template + `ReactionRegistry`/param data + explanation text. Functional, correct, visually consistent — not individually tuned |
+| **Not covered** | No template reaches it without genuinely new engine work (e.g. most of `molecular` Ch 4, most of `engine-biology`'s art-heavy entries) | remainder | Listed in the catalog as "planned," app doesn't 404 on it, simply not built this pass |
 
----
-
-## 7. Simulation clusters
-
-Grouping by *shared machinery*, which is how work should actually be sequenced — not by
-subject.
-
-| Cluster | Chapters | Sims | Primary engines | Notes |
-|---|---|---|---|---|
-| **A · Ray optics** | 9, 10 | 20 | `optics` + `annotate` | Highest reuse-per-sim ratio in the project. Build first. |
-| **B · Colour & atmosphere** | 10 | 6 | `waves` + `optics` + `particles` | Depends on A |
-| **C · Circuits & fields** | 11, 12 | 20 | `circuits` + `fields` + `particles` + `mechanics` | Self-contained, highly testable |
-| **D · Wet lab reactions** | 1, 2, 3 | 38 | `chemistry` + `particles` + lab bench | Largest cluster; data-driven |
-| **E · Molecular structure** | 4 | 13 | `molecular` + `annotate` | Shares almost nothing with D — separate track |
-| **F · Human physiology** | 5, 6 | 16 | `anatomy` + `processGraph` + `rhythm` + `particles` | Most art-asset-heavy |
-| **G · Plant systems** | 5, 6 | 10 | `growth` + `processGraph` + `particles` | Reuses F's machinery |
-| **H · Cells & reproduction** | 5, 7 | 14 | `cell` + `growth` | |
-| **I · Genetics** | 8 | 5 | `genetics` | Smallest, cheapest, fully deterministic |
-| **J · Ecology** | 13 | 7 | `ecology` + `annotate` | Mostly graph rendering |
-
-### Engine dependency matrix
-
-| Cluster | optics | particles | fields | circuits | mechanics | waves | chemistry | biology | annotate |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| A Ray optics | ● | | | | | ○ | | | ● |
-| B Colour/atmos | ● | ● | ○ | | | ● | | | ● |
-| C Circuits/fields | | ● | ● | ● | ● | | | | ● |
-| D Wet lab | | ● | | ○ | | | ● | | ● |
-| E Molecular | | ○ | | | | | ● | | ● |
-| F Physiology | ○ | ● | | | ○ | | ○ | ● | ● |
-| G Plants | | ● | ○ | | | ○ | | ● | ● |
-| H Cells/repro | | ● | | | | | | ● | ● |
-| I Genetics | | | | | | | | ● | ● |
-| J Ecology | | ● | | | | ○ | | ● | ● |
-
-● required · ○ occasional
-
-Two things fall out of this matrix. **`particles` and `annotate` are required by every
-cluster** — they are the true critical path and must be excellent before anything scales.
-And **A and C are the cheapest clusters to build first**: mathematically closed, verifiable
-against formulas, no art dependency, and they force the kernel to prove its determinism
-claims early.
+This replaces the Phase 0 plan's "cut to a v1 core of 45–55 and let the platform's low
+marginal cost fill in the rest over time" — under the MVP scope, the marginal cost is low
+enough *immediately* (once templates exist) that the target is now "as much of the 149 as
+the six templates above can reach," not a pre-selected subset. Realistic estimate: the six
+templates in §6 reach roughly 90–110 of the 149 inventory entries as Standard-tier config;
+the rest (mostly Ch 4 molecular structure and a handful of art-heavy biology diagrams) need
+either a new small template or are left as "planned" for this pass.
 
 ---
 
-## 8. Design system
+## 8. Design system (kept, de-emphasised for mobile/device concerns)
 
-### Palette
-Blue and yellow, with one hard rule: **brand colour and scientific colour are separate token
-families and must never collide.**
+Palette, token separation (`--brand-*` / `--accent-*` / `--sci-*`), typography, and motion
+rules are **unchanged from Phase 0** — they were cheap, they're already built, and they're
+what makes the demo look deliberate rather than default-Bootstrap. Two changes:
 
-```css
---brand-*   /* UI chrome, structure, navigation, primary actions        */
---accent-*  /* yellow: highlight, energy, attention, active state       */
---sci-*     /* real substance colours: CuSO4 blue, KMnO4 purple,
-               Br2 red-brown, oxygenated vs deoxygenated blood          */
-```
-
-If brand blue is allowed to tint a copper sulphate solution, the application is teaching
-something false. The scientific channel wins inside the simulation viewport, always.
-
-Two accessibility constraints that will bite if ignored:
-- **Yellow on white fails WCAG contrast.** Yellow is an accent on dark surfaces or paired
-  with dark text — never small yellow text on light backgrounds.
-- **Blue/yellow is the worst possible pair for tritanopia.** Never encode data meaning by
-  blue-vs-yellow alone; always add shape, pattern, or label. This matters for field-line
-  polarity, charge sign, and trophic levels specifically.
-
-### Typography and layout
-One sans (Inter or Geist) plus one mono for values and units. **Tabular numerals on every
-live readout** — proportional digits make numbers jitter as they update, which reads as
-sloppiness in a science tool. 4px spacing base. Container queries so a simulation panel is
-laid out by its own width, not the viewport's, which is what makes the same simulation work
-embedded in a lesson, full-screen, and on a projector.
-
-### Motion
-Durations 150 / 250 / 400 ms, ease-out on entry. Every animation answers "what does this
-teach?" — decorative motion is rejected in review.
-
-**`prefers-reduced-motion` needs a science-specific interpretation:** it must suppress
-decorative UI motion (page transitions, hover flourishes, ambient drift) while *preserving
-the simulation itself*, because the simulation is the content, not decoration. Additionally
-offer per-simulation speed control and a step-frame button so the same understanding is
-reachable without continuous motion at all.
+- **Classroom/smart-board mode (§6.8) is now the primary layout target**, not a secondary
+  "teacher mode" bolted onto a consumer-first design. Large type and high contrast are the
+  default, not an opt-in.
+- **Mobile/touch optimisation is dropped.** The app should not *break* on a phone (it won't,
+  since it's just a responsive React app), but no effort goes into touch-target sizing,
+  offline caching, or a data-light mode — nobody is using this on a phone in the field.
+  Accessibility keeps its cheap defaults (keyboard-operable controls, semantic HTML, the
+  colour-blind-safe pairing rule for `--sci-*` tokens) because those were free; a
+  WCAG-audit-grade pass is not attempted.
 
 ---
 
-## 9. Performance, determinism, and correctness
+## 9. Testing and correctness — keep what's cheap, drop what isn't
 
-### Budgets (enforced in CI, not aspirational)
-- **60 fps** on a mid-range Android device — the realistic target hardware, not a MacBook.
-- **≤ 1500 live SVG nodes** per scene. Past that, the layer flips to Canvas via
-  `renderHint`. Particle layers start on Canvas.
-- **< 300 KB** initial JS; every simulation lazy-loaded as its own chunk.
-- Simulation step budget **< 4 ms** at 120 Hz.
+Kept, because it was already built and costs nothing to keep exercising:
+- **Determinism** (seeded PRNG, no wall-clock in `step()`) — free, and it's *why* a demo
+  behaves identically every time a teacher runs it, which matters more here than
+  reproducing bug reports at scale.
+- **Physics/chemistry property tests** (mirror/lens formula checks, the balancer's
+  build-time reaction-balance gate) — cheap, and they're what let templates be trusted
+  without eyeballing every config entry's output.
+- **jsdom render-smoke tests** — one per **showcase** simulation (not per catalog entry) to
+  confirm the template + config actually mounts. Standard-tier config entries lean on the
+  template's own smoke test plus a lightweight "every catalog entry's config is
+  structurally valid" test (referenced substances/reactions exist, param ranges are sane) —
+  much cheaper than a render test per entry and catches the actual failure mode (a typo'd
+  config) just as well.
 
-### Techniques
-Object pooling and `Float32Array` for particles. All DOM writes batched in one rAF, never
-from `step()`. `transform` over `x`/`cx`/`d` where possible. Memoised ray traces and cached
-static path geometry keyed on the parameter vector. Web Workers for heavy solvers (large
-nodal analysis, field-line integration) — but the determinism contract must not depend on
-worker scheduling, so workers compute and return, never own authoritative state.
-
-### Testing
-- **Golden-state tests** — run N steps from a fixed seed, hash the state, snapshot it. One
-  cheap test per simulation catches nearly every regression the platform can suffer.
-- **Physics property tests** — assert the *laws*, not recorded outputs: mirror and lens
-  formulas hold across randomised valid configurations; angle of incidence equals angle of
-  reflection; Kirchhoff's laws hold on randomly generated circuit topologies; mass and
-  charge balance across every registry reaction; compartment totals are conserved in
-  `processGraph`.
-- **Build-time validation** — every reaction balances; every `sci-*` colour has a cited
-  source; every simulation manifest names the NCERT figure/activity it derives from.
-- **Render-smoke tests** (added during Phase 0) — Vitest + jsdom + Testing Library, mounting
-  each sim's real React view end-to-end and asserting it renders without throwing, plus one
-  interaction per sim (drag a param, click an action button). This is what stood in for
-  manual browser testing while building in an environment with no interactive browser
-  available — it catches hook-order bugs, missing providers, and broken imports that
-  type-checking alone doesn't, but it is **not** a substitute for an actual visual check on
-  a real device before a cluster ships; do that once a browser is available.
-- **Visual regression** — Playwright SVG snapshots at fixed seeds and fixed timeline
-  positions. Not yet implemented — scheduled for Phase 1, once Cluster A has enough
-  simulations for snapshot coverage to be worth the CI time.
-
-### Scientific accuracy process
-Each simulation manifest carries `ncertRef: 'Fig 9.7 / Activity 9.5'` and an
-`accuracyReview` field. Sign conventions (New Cartesian) are implemented **once in the
-optics subsystem** and never re-derived per simulation — per-simulation sign handling is the
-single most likely source of embarrassing physics errors. Budget a review pass by a
-practising teacher per cluster, before that cluster's content is considered done.
+Dropped:
+- **Playwright visual regression** — not worth the CI infrastructure at this scale; a
+  teacher opening the app before class is the visual check.
+- **60fps-on-a-mid-range-Android budget, `<300KB` bundle gate, Web Worker solvers** — these
+  were sized for a large mobile user base. A teacher's classroom computer driving a smart
+  board is not bandwidth- or CPU-constrained the same way. Keep basic hygiene (don't render
+  3000 SVG nodes when Canvas is sitting right there, already built) but stop treating the
+  budget numbers as a CI gate.
+- **Scientific accuracy review pass "by a practising teacher per cluster"** — still a good
+  idea if a teacher is available to look at the ~20 showcase sims before a demo; not a
+  formal gated process for the ~129 standard-tier config entries.
 
 ---
 
-## 10. Roadmap
+## 10. Roadmap (school-MVP timeline — replaces the original commercial-scope roadmap)
 
-### Phase 0 — Foundation and proof (3–4 weeks)
-Monorepo, tokens, design system primitives, `core-math` with seeded PRNG, and the full
-kernel: loop, world, scene graph → SVG/Canvas reconciler, parameter system, timeline,
-anchors, probes. Annotation engine v1 (straight/curved arrows, labels, leader lines,
-auto-layout, timeline tracks).
+Original roadmap estimated **~10 months** for the full inventory at commercial-product
+depth. That estimate no longer applies: most of the cost it accounted for was per-simulation
+custom rendering/control code, which the template-first approach in §6 eliminates for the
+~129 standard-tier entries. Revised estimate below assumes one person continuing from the
+current Phase 0 foundation, working at a pace suited to a school project, not a funded team.
 
-**Then two pilot simulations from different subjects** — P-02 (concave mirror ray diagram)
-and C-09 (double displacement precipitate). Two, not one, deliberately: a single pilot will
-happily let you build a kernel that only suits physics. The pilots exist to break the
-abstractions before content depends on them.
+### Phase 0 — Foundation (done)
+Monorepo, kernel, `engine-annotate`, `ui` tokens/controls, `engine-physics` optics +
+particles, `engine-chemistry` slice, two pilots (P-02, C-09) proving the architecture. See
+the Phase 0 status note preserved in git history / the previous version of this document.
+**No further work needed here** — this phase's output is exactly what §6's templates are
+built on top of.
 
-*Exit criteria:* both pilots run at 60 fps on a mid-range Android; identical seeds produce
-identical hashes across two machines; neither pilot contains hand-written SVG or a
-hand-built control.
+### Phase 1 — Build the six templates (1–2 weeks)
+Generalise `ConcaveMirrorSim` → **ray-optics bench** (§6.1) and `DoubleDisplacementSim` →
+**reaction/vessel bench** (§6.2) — both are extensions of code that already exists, not new
+designs. Build **circuit board**, **field viewer**, **anatomy viewer**, **process timeline**
+(§6.3–6.6) from scratch — each is small (a config schema, a scene builder, wiring into the
+existing kernel/annotate primitives). Build the **explanation panel** (§6.7) and
+**classroom mode** (§6.8). Stand up `packages/content`'s catalog structure and a real
+Subject → Chapter → Simulation navigation UI in `apps/web` (replacing the current flat
+two-link home page).
 
-#### Phase 0 status: built
+*Exit criteria:* one working config-driven simulation per template (6 total, on top of the
+2 pilots), navigable from the catalog UI, each with an explanation panel.
 
-Monorepo (pnpm workspaces, TS project references, Vite, Vitest, ESLint with the
-determinism lint rule), `core-math`, the full kernel (loop, params, scene graph with
-SVG+Canvas reconciliation, anchors, timeline, probes, `SimulationEngine` base class,
-`useSimulationLoop`/`SceneStage` React adapter), `engine-annotate` v1, `ui` tokens +
-param-driven controls, `engine-physics` (optics: mirror/lens formulas, principal-ray
-construction, New Cartesian sign convention in one place; the generalised particle
-subsystem with composable behaviours), and `engine-chemistry` (formula parser, the
-element-count balancer, `Vessel`, a small seeded `ReactionRegistry`). Both pilots —
-P-02 (concave/convex mirror ray diagram) and C-09 (double-displacement precipitate) —
-are implemented and wired into a routed `apps/web` shell.
+#### Phase 1 status: partially built
 
-**Exit criteria met:** neither pilot hand-writes SVG or a control — every visual is a
-`SceneNode` emitted by engine code and reconciled by the kernel; every control comes from
-`ParamControls` reading a `ParamController`. 102 Vitest tests pass, including physics
-property tests (mirror/lens formulas hold across ~300 randomised configurations each,
-verified against NCERT worked examples), a chemistry build-time gate (every registry
-reaction balances, checked via the same null-space solver used by the C-01 balancer
-tool), particle-system determinism (bit-identical trajectories for a fixed seed), and
-jsdom render-smoke tests mounting both pilots end-to-end. Full repo typechecks
-(`tsc --build`) and lints clean; the production build succeeds.
+**Built:** the two templates that mattered most, generalised directly from the Phase 0
+pilots as planned. **Ray-optics bench** (`packages/compositions/src/ray-optics-bench`)
+covers plane mirrors, curved mirrors (concave/convex, one config toggle), and thin lenses
+(convex/concave) — the mirror and lens ray-tracing math it's built on
+(`buildMirrorPrincipalRays`/`buildLensPrincipalRays` in `engine-physics/optics`) was
+refactored to share a common ray-tracing primitive rather than duplicated. **Reaction/vessel
+bench** (`packages/compositions/src/reaction-vessel-bench`) covers any `ReactionRegistry`
+entry via a reagent-slider config, with generalised precipitate (settling) and gas
+(rising-bubble) particle effects driven by the reaction's declared `effects`. The
+**explanation panel** (§6.7, in `packages/ui`) is built and wired into every available
+simulation. **Classroom mode** (§6.8) is built as the CSS default, not a toggle. The
+`packages/content` catalog is built with **all 149 inventory entries**, organised
+Subject → Chapter → Simulation, each tagged `showcase`/`standard` and
+`available`/`planned`; `apps/web` navigation (Home → Subject → Chapter → Simulation) is
+built against it, and a "planned" entry renders an honest stub (title, summary, NCERT ref)
+instead of a dead link.
 
-**Not yet done, and deliberately deferred rather than rushed:** the "60fps on a
-mid-range Android" and "identical hashes across two machines" exit criteria are
-architecturally satisfied (fixed-step loop, seeded PRNG, no wall-clock reads in
-`step()`) but unverified on real hardware — no device lab access from this build
-environment. Playwright visual regression, the `fields`/`circuits`/`mechanics`/`waves`
-physics subsystems, `molecular`/`pH` chemistry subsystems, all of `engine-biology`, and
-the reusable `compositions` package (optical-bench, lab-bench) are Phase 1+ work — see
-§7 for why P-02 and C-09 were built as sim-owned scene code rather than against a
-generic optical-bench/lab-bench composition: extracting a composition from a single
-example risks guessing the abstraction wrong, and the roadmap already schedules that
-extraction once Cluster A/D have enough sibling simulations to generalise from
-honestly.
+**Proven, not just built:** 8 catalog entries are wired end-to-end as pure config against
+the two templates — P-01, P-02, P-03 (plane/concave/convex mirror), P-10, P-11
+(convex/concave lens), C-08, C-09 (single/double displacement), C-16 (neutralisation,
+simplified — see its explanation text for the one honest scope caveat: no titration-curve
+UI). Adding C-08 and C-16 cost a config object and an explanation each, no rendering code —
+the concrete "config not code" proof the re-scoping asked for. A `catalogConsistency.test.ts`
+guards against the catalog and the sim registry drifting apart (it already caught two title
+mismatches during this build).
 
-### Phase 1 — Physics engine core + Cluster A (5–6 weeks)
-`optics` complete, `particles` v1 with Canvas fallback, optical bench composition. All 20
-ray-optics simulations (Ch 9 + the eye/lens/prism half of Ch 10). Measure time-to-add-a-simulation
-from here on — it should fall sharply across the cluster.
+**Not yet built:** **circuit board**, **field viewer**, **anatomy viewer**, and **process
+timeline** (§6.3–6.6) remain unbuilt — the other 141 catalog entries are honestly marked
+`planned`. This is most of Phase 1's remaining scope and all of Phase 2.
 
-*Why first:* closed-form, verifiable against formulas, no art dependency, and it proves the
-determinism and annotation claims on real content.
+### Phase 2 — Fill the catalog (2–4 weeks, most of the remaining time)
+Work chapter by chapter, cheapest first: ray-optics (Ch 9–10, ~20 entries), reactions
+(Ch 1–3, ~38 entries), circuits/fields (Ch 11–12, ~20 entries) — these three chapters
+alone are ~78 of the 149 inventory entries and are fully covered by templates built in
+Phase 1. Then biology (anatomy viewer + process timeline reach most of Ch 5–7, 13) to
+whatever depth time allows. Ch 4 (molecular structure) and any biology entries with no
+matching template are left as "planned" catalog stubs (§7) unless time remains.
 
-### Phase 2 — Cluster C: circuits & fields (5–6 weeks)
-`circuits` (nodal analysis), `fields` (streamline integration), `mechanics`. Circuit canvas
-composition. 20 simulations across Ch 11 and 12. Real solving means students can build
-circuits the textbook never shows and get correct answers — a genuine advantage over every
-scripted competitor.
+Pick the **~20 showcase simulations** during this phase, not before — polish them (tuned
+defaults, reviewed explanation copy, an extra pass on visual clarity) as they're built,
+rather than as a separate final pass.
 
-### Phase 3 — Chemistry engine + Cluster D (7–8 weeks)
-Substances, vessels, reaction registry, pH, balancer, lab bench composition. 38 simulations
-across Ch 1–3. Largest single block, and the payoff for a data-driven registry lands here:
-the first ten reactions are slow, the next thirty should be fast. If they are not, stop and
-fix the registry rather than pushing through.
+*Exit criteria:* the success criterion in §0 is demonstrably true for a real chapter — a
+teacher can navigate to e.g. Ch 9 and run 4–5 simulations end to end with working controls
+and explanations.
 
-### Phase 4 — Cluster E + Cluster B (4 weeks)
-`molecular` (13 Ch 4 simulations) and `waves` (6 colour/atmosphere simulations) — 19 total.
-Two small independent tracks, parallelisable across two people.
+### Phase 3 — Classroom-readiness pass (a few days)
+Walk the catalog in classroom mode on an actual large display if possible. Fix anything
+that reads badly from a distance, any config entry that's visually broken, any explanation
+text that's wrong or confusing. This is the "practising teacher review" from §9, scoped to
+the showcase set plus a spot-check of standard entries.
 
-### Phase 5 — Biology engine + Cluster F (7–8 weeks)
-SVG asset pipeline hardened first — this cluster is art-bound, and the pipeline is the
-bottleneck. `anatomy`, `processGraph`, `rhythm`. 16 simulations across Ch 5 and 6. Deliberately
-late so it inherits a mature annotation engine, which is what these diagrams lean on hardest.
-
-### Phase 6 — Clusters G, H, I (5 weeks)
-`growth`, `cell`, `genetics`. 29 simulations across Ch 5, 6, 7, 8. Genetics is the cheapest
-cluster in the project — good work for a newer contributor.
-
-### Phase 7 — Cluster J + platform completion (4 weeks)
-`ecology`, 7 Ch 13 simulations. Then: assessment layer, teacher mode, offline/PWA,
-accessibility audit, localisation extraction, authoring tool polish.
-
-**Total ≈ 10 months for the full 149 at this staffing.** See §11 for why you should not
-attempt that.
+**Total: roughly 3–6 weeks** from the current Phase 0 state to a demo-ready catalog covering
+most of Ch 1–3, 9–12 and a meaningful chunk of Ch 5–8, 13 — versus the ~10 months the
+original commercial-depth roadmap required for full inventory coverage. The gap is almost
+entirely the template-first approach: most of what made the old roadmap slow was
+per-simulation bespoke rendering code, which this plan does not write for standard-tier
+entries.
 
 ### Sequencing rules
-1. No cluster starts before the engine subsystems it needs are feature-complete and tested.
-2. `particles` and `annotate` are on the critical path for everything — they get the best
-   engineer and the earliest hardening.
-3. Every phase ships something usable. No phase is pure infrastructure except Phase 0, and
-   even that ends with two working simulations.
-4. After each phase, re-measure time-to-add-a-simulation and fix the abstraction before
-   adding more content on top of it.
+1. **Templates before content.** Do not write a second reaction/optics/anatomy config entry
+   in bespoke code — if the template doesn't cover it yet, fix the template.
+2. **Breadth checkpoint every session**: prefer finishing 5 config entries in a chapter over
+   perfecting 1. Perfection is reserved for the showcase set, chosen deliberately (§7), not
+   accumulated by default.
+3. If a config entry turns out to need real new behaviour, that's a signal it might deserve
+   showcase status (interesting enough to be worth the custom code) — or it's a sign the
+   template needs a small, genuinely reusable extension. It is not a signal to special-case
+   that one simulation.
 
 ---
 
-## 11. Suggestions
+## 11. What changed from the original commercial-scope plan, and why
 
-Things not asked for, that I think this project needs.
+This project was originally scoped as an extensible commercial simulation platform (thousands
+of users, production infrastructure, months of hardening). It is a school project for
+classroom smart-board demos with a handful of sessions. Everything below was cut or
+downgraded for that reason — not because the ideas were wrong, but because they only pay for
+themselves at a scale this project doesn't have.
 
-### 11.1 Cut the scope before you start, not in month seven
-149 simulations at the ideal tier is ~425 engineer-days of simulation work on top of ~5
-months of platform. The strong recommendation: **define a "v1 core" of 45–55 simulations**
-covering every chapter's highest-value concepts, ship those at full quality, and let the
-platform's low marginal cost fill in the rest over time. A polished 50 beats a rushed 149 —
-and the platform architecture is precisely what makes finishing the tail cheap later. Pick
-the v1 list with a teacher, using "what do students actually get wrong" as the criterion,
-not "what has a figure in the book."
+**Dropped entirely:**
+- Accounts/auth, analytics/telemetry, cloud/multi-tenant infrastructure — no users to
+  authenticate, nothing to analyse, nothing to host at scale.
+- The non-engineer **authoring tool** (§11.2 in the original plan) and `tools/svg-pipeline`
+  — only worth building once enough people other than the developer are authoring content
+  regularly. At this scale, editing a config file or an SVG directly is fine.
+- **Hindi/i18n groundwork** — real value for a wide rollout, pure overhead for a single
+  classroom's demo. Skip; the catalog data shape doesn't prevent adding it later.
+- **PWA/offline caching, mobile touch optimisation, `<300KB` bundle budget, device-lab
+  testing** — sized for a large mobile user base that doesn't exist here (§8, §9).
+- **Playwright visual regression, Web Worker solvers, a formal per-cluster accuracy review
+  process** — CI/process overhead sized for a team and a long content pipeline (§9).
+- **The assessment/predict-then-observe layer** — a genuinely good idea (§11.6 in the
+  original plan) and still cheap to add later given the parameter system, but not needed for
+  a live demo where the teacher *is* the assessment. Not built this pass.
 
-### 11.2 The authoring tool is a deliverable, not a nice-to-have
-Budget it into Phase 3. A small internal app for placing anchors on SVGs, authoring reaction
-entries, sequencing annotation tracks, and capturing presets is what lets non-engineers —
-teachers, interns, your future self — add content. Without it, every one of 149 simulations
-routes through an engineer, and the platform's scalability claim is theoretical.
+**Kept, because they were already free or already built:**
+- The kernel (determinism, scene graph, params, timeline, anchors, probes) — Phase 0 work,
+  costs nothing to keep, and is precisely what makes the template layer possible.
+- The engine split (physics/chemistry/biology/annotate) and the package boundaries —
+  right-sized already; the change is in how deep each engine goes (§5), not its existence.
+- The design token system and colour-family separation — cheap, already built, and it's
+  what makes the demo look considered rather than default.
+- Copyright discipline (below) — costs nothing and avoids a real problem.
 
-### 11.3 SVG asset pipeline, with an enforced naming convention
-`tools/svg-pipeline` should take Figma/Illustrator exports and emit typed React components
-with extracted layers and anchors. Enforce id conventions (`part--left-ventricle`,
-`anchor--aorta-inlet`, `layer--cutaway`) with a lint step that fails the build. Retrofitting
-naming across 30 anatomical illustrations is miserable; enforcing it from asset one is free.
+**Elevated (new emphasis):**
+- **Templates (§6)** — was "Phase 1+, extracted opportunistically"; now the deliberate,
+  first-built centrepiece of the whole plan.
+- **Classroom/smart-board mode (§6.8, §8)** — was one bullet in the original suggestions
+  list; now the primary UI target, since it's literally how this will be used.
+- **The explanation panel (§6.7)** — new; directly serves the "read the explanation"
+  success criterion, and didn't exist as a concept in the original plan.
 
-### 11.4 Copyright — address this now
-NCERT textbook content is copyrighted. Do not trace textbook figures, and do not paste
-chapter prose into the app. Build every diagram originally from the underlying science, and
-reference NCERT only as *alignment* metadata ("covers Activity 5.2"), which is factual and
-fine. Worth a decision now if this will ever be public or commercial, because it constrains
-how the art is produced from the first illustration onward.
-
-### 11.5 Design for the actual device and network
-The realistic user is on a mid-range Android phone with intermittent connectivity, in a
-classroom or at home. That implies: PWA with offline simulation caching, the <300 KB initial
-budget treated as a hard gate, touch-first controls (sliders sized for thumbs, no hover-only
-affordances), and a data-light mode. Test on a real ₹10–15k device, not on Chrome DevTools
-throttling. This should shape the architecture now, not be retrofitted as "mobile support."
-
-### 11.6 The assessment layer is nearly free — take it
-Because parameters are typed and simulations are deterministic and seeded, you can
-auto-generate **predict-then-observe** questions: freeze a simulation, ask the student to
-predict the outcome, then run it and compare. This is the single highest-value pedagogical
-feature available, it costs a fraction of a new engine, and it is the thing that turns a
-beautiful demo into something schools will pay for. Design the parameter system with this in
-mind (§4.4) even if you build it in Phase 7.
-
-### 11.7 Accessibility is a requirement in an education product
-Keyboard control of every parameter, ARIA live regions on readouts, and — the interesting
-one — **auto-generated text descriptions of simulation state** ("Concave mirror, object at
-30 cm beyond centre of curvature; image is real, inverted, diminished, at 18.7 cm"). The
-parameter and probe systems already hold everything needed to generate that sentence. A
-blind student can then use the same simulation as everyone else. Also: colour-blind-safe
-encodings (§8), captions on any narration, and a text alternative for every T3 figure.
-
-### 11.8 Teacher mode as a first-class feature
-Projector view (large type, high-contrast, controls hidden or on a second screen), locked
-parameters, a saved presentation sequence, and a "reset to preset" button. Teachers are the
-distribution channel for this product; a mode built for the front of a classroom is a
-meaningful adoption lever and costs little given the params/timeline systems.
-
-### 11.9 Plan for Hindi from day one
-NCERT publishes a Hindi edition and it is a large fraction of the audience. Externalise all
-strings behind an i18n layer from Phase 0 even if you never translate — retrofitting i18n
-across 149 simulations plus lesson content is a multi-week tax. Note that scientific term
-handling in Hindi science education is usually transliteration plus the English term, so
-plan for bilingual labels in the diagrams, which affects annotation label layout.
-
-### 11.10 Student data and telemetry
-If any usage data is collected, this is minors' data in an education context. Decide the
-posture explicitly: anonymous aggregate analytics only, no third-party trackers, consent
-before any per-student progress storage. Cheap to get right at the start, legally and
-reputationally expensive to fix later.
-
-### 11.11 Two things to reconsider in the brief
-- **"SVG whenever possible" needs the Canvas escape hatch designed in, not bolted on.** A
-  Tyndall beam or a 3000-molecule gas simply cannot be 3000 SVG nodes at 60 fps on a phone.
-  The `renderHint` layer mechanism (§4.5) resolves this cleanly *if* it exists from Phase 0
-  — it is painful to add once simulations assume SVG nodes.
+**Unchanged:**
+- **Copyright.** NCERT textbook content is copyrighted regardless of project scale. Do not
+  trace textbook figures or paste chapter prose; build diagrams originally, reference NCERT
+  only as alignment metadata (`ncertRef: 'Fig 9.7'`). This costs nothing and stays.
 - **"Deterministic behaviour" and "biology" are in mild tension.** Biological processes look
-  wrong when they are perfectly regular — identical heartbeats, evenly spaced blood cells.
-  The resolution is *seeded* variation, not no variation: the jitter is real and organic to
-  the eye, and bit-reproducible across runs. Worth stating explicitly so nobody
-  "fixes" biological randomness by removing it.
-
-### 11.12 Name the product
-`afbbslabmanual` is a working directory, not a product name. Worth settling early — it ends
-up in the package namespace, the PWA manifest, the URL structure, and the design system
-prefix, and renaming after Phase 3 touches everything.
+  wrong when perfectly regular. The resolution is still *seeded* variation, not no
+  variation — worth restating so nobody "fixes" the jitter by removing it.
+- **Product naming.** `afbbslabmanual` is a working directory name; the `@sci/*` package
+  scope is a neutral placeholder. Still an open, low-stakes decision — settle it whenever
+  convenient, it's a find-and-replace either way.

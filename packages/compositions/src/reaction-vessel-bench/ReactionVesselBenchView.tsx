@@ -1,0 +1,54 @@
+import { SceneStage, type SceneStageHandle, useSimulationLoop } from '@sci/kernel/react';
+import { Button, Panel, ParamControls, PlaybackControls, Readout } from '@sci/ui';
+import { useMemo, useRef, useSyncExternalStore } from 'react';
+import type { ReactionVesselBenchConfig } from './config.js';
+import { STAGE } from './geometry.js';
+import { ReactionVesselBenchSim } from './ReactionVesselBenchSim.js';
+
+export interface ReactionVesselBenchViewProps {
+  config: ReactionVesselBenchConfig;
+}
+
+/**
+ * The reusable view half of the reaction/vessel bench template (PLAN.md
+ * §6.2). A catalog entry using this template supplies only a config object
+ * naming a `ReactionRegistry` entry — this component (vessel + controls +
+ * readouts) is shared by every one of them.
+ */
+export function ReactionVesselBenchView({ config }: ReactionVesselBenchViewProps) {
+  const sim = useMemo(() => new ReactionVesselBenchSim(config), [config]);
+  const stageRef = useRef<SceneStageHandle | null>(null);
+  const controls = useSimulationLoop(sim, stageRef, { autoplay: true });
+
+  useSyncExternalStore(
+    (onChange) => sim.params.subscribe(onChange),
+    () => sim.params.getAll(),
+  );
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 'var(--space-6)', height: '100%' }}>
+      <Panel title={config.title}>
+        <div style={{ flex: 1, minHeight: 380 }}>
+          <SceneStage ref={stageRef} viewBox={[0, 0, STAGE.viewBoxWidth, STAGE.viewBoxHeight]} ariaLabel={sim.describeState()} />
+        </div>
+        <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+          <Button variant="primary" onClick={() => sim.mix()}>
+            {config.actionLabel ?? 'Mix reagents'}
+          </Button>
+          <PlaybackControls controls={controls} />
+        </div>
+        <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>{sim.describeState()}</p>
+      </Panel>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+        <Panel title="Reagents">
+          <ParamControls controller={sim.params} />
+        </Panel>
+        <Panel title="Readouts">
+          <Readout label="Temperature" value={sim.probes.getFormatted('temperature') ?? '25.0'} unit="°C" />
+          <Readout label="Limiting reagent" value={sim.probes.getFormatted('limitingReagent') ?? 'Not yet mixed'} />
+        </Panel>
+      </div>
+    </div>
+  );
+}

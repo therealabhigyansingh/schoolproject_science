@@ -15,6 +15,7 @@
     { "path": "../../packages/engine-chemistry" },
     { "path": "../../packages/ui" },
     { "path": "../../packages/compositions" },
+    { "path": "../../packages/content" },
     { "path": "../../packages/sims" }
   ]
 }

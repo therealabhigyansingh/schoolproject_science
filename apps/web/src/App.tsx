@@ -1,10 +1,10 @@
 import { AnnotationDefs } from '@sci/engine-annotate/react';
-import { C09DoubleDisplacementView, P02ConcaveMirrorView, c09Manifest, p02Manifest } from '@sci/sims';
 import { Link, Route, Routes } from 'react-router-dom';
+import { ChapterPage } from './pages/ChapterPage.js';
 import { HomePage } from './pages/HomePage.js';
+import { SimPage } from './pages/SimPage.js';
+import { SubjectPage } from './pages/SubjectPage.js';
 import './styles/app-shell.css';
-
-const SIMS = [p02Manifest, c09Manifest];
 
 export function App() {
   return (
@@ -13,21 +13,15 @@ export function App() {
       <AnnotationDefs />
       <header className="app-shell__header">
         <Link to="/" className="app-shell__brand">
-          Science Platform
+          CBSE Class 10 Science
         </Link>
-        <nav className="app-shell__nav">
-          {SIMS.map((sim) => (
-            <Link key={sim.id} to={`/sim/${sim.id}`}>
-              {sim.title}
-            </Link>
-          ))}
-        </nav>
       </header>
       <main className="app-shell__main">
         <Routes>
-          <Route path="/" element={<HomePage sims={SIMS} />} />
-          <Route path="/sim/p02-concave-mirror" element={<P02ConcaveMirrorView />} />
-          <Route path="/sim/c09-double-displacement" element={<C09DoubleDisplacementView />} />
+          <Route path="/" element={<HomePage />} />
+          <Route path="/subject/:subject" element={<SubjectPage />} />
+          <Route path="/subject/:subject/:chapterId" element={<ChapterPage />} />
+          <Route path="/sim/:id" element={<SimPage />} />
         </Routes>
       </main>
     </div>

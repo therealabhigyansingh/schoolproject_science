@@ -53,6 +53,9 @@ importers:
       '@sci/compositions':
         specifier: workspace:*
         version: link:../../packages/compositions
+      '@sci/content':
+        specifier: workspace:*
+        version: link:../../packages/content
       '@sci/core-math':
         specifier: workspace:*
         version: link:../../packages/core-math
@@ -127,6 +130,8 @@ importers:
         specifier: ^19.0.0
         version: 19.2.8
 
+  packages/content: {}
+
   packages/core-math: {}
 
   packages/engine-annotate:
@@ -173,27 +178,12 @@ importers:
 
   packages/sims:
     dependencies:
-      '@sci/core-math':
+      '@sci/compositions':
         specifier: workspace:*
-        version: link:../core-math
-      '@sci/engine-annotate':
-        specifier: workspace:*
-        version: link:../engine-annotate
-      '@sci/engine-chemistry':
-        specifier: workspace:*
-        version: link:../engine-chemistry
-      '@sci/engine-physics':
-        specifier: workspace:*
-        version: link:../engine-physics
-      '@sci/kernel':
-        specifier: workspace:*
-        version: link:../kernel
+        version: link:../compositions
       '@sci/ui':
         specifier: workspace:*
         version: link:../ui
-      react:
-        specifier: ^19.0.0
-        version: 19.2.8
 
   packages/ui:
     dependencies:

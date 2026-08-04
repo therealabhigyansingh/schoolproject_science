@@ -7,24 +7,50 @@ Chapter 8 is **Heredity** only — the rationalised edition removed Evolution, P
 Classification, Sources of Energy, and Management of Natural Resources. Do not build content
 for those.
 
-## Tiering
+## Scope note (school-MVP — see PLAN.md §0)
 
-Not every figure deserves a full simulation. Building 200 "simulations" is how this project
-dies. Three tiers, and the tier is a property recorded in each sim's manifest:
+This project is a Class 10 CBSE classroom demo tool, not a commercial platform — see
+**PLAN.md §0** for the full re-scoping. The tier labels below (T1/T2/T3) describe the
+*pedagogically ideal* treatment per PLAN.md's original engine-effort estimates, and are kept
+as a reference for "how rich would this ideally be," but they are **no longer the primary
+planning axis**. The primary axis now is **PLAN.md §6/§7**: which of the six templates
+(ray-optics bench, reaction/vessel bench, circuit board, field viewer, anatomy viewer,
+process timeline) can represent an entry as configuration, and whether it's a **Showcase**
+(~20 total, hand-tuned) or **Standard** (config-only) entry.
 
-| Tier | Name | What it is | Cost |
+## Template assignment (PLAN.md §6)
+
+| Template | Covers | Inventory IDs |
+|---|---|---|
+| Ray-optics bench | Mirrors, lenses, prisms, ray diagrams, formula explorers | P-01–P-13, P-19 |
+| Reaction / vessel bench | Any reaction with reagents → products → observable effects | C-01–C-38 (Ch 1–3), most of C-45–C-51 (Ch 4 reactions) |
+| Circuit board | Series/parallel resistor networks, Ohm's law, heating effect | P-27–P-36 |
+| Field viewer | Bar magnet / wire / loop / solenoid field lines + compass | P-37–P-41 |
+| Anatomy viewer | Labelled organ/organism diagrams, cutaways | B-01, B-07, B-10–B-13, B-16, B-18, B-21, B-26, B-34, B-36–B-37, P-14 |
+| Process timeline | "Watch this unfold" sequences with a scrubbable story track | B-03, B-07–B-11, B-14–B-16, B-27, B-34, B-38–B-39 |
+
+Everything else (most of `molecular` Ch 4 structure/nomenclature entries, `cell`/`growth`
+morphing entries, ecology graph entries) either needs a small dedicated template not yet
+built, or is left as a catalog "planned" stub for this pass (PLAN.md §7) — not built, but
+listed so the app doesn't 404 on it.
+
+## Tiering (legacy reference — original commercial-depth planning axis)
+
+Three tiers, kept as a reference for how much a fully-realised version of each concept would
+ideally involve. **Not a build commitment at MVP scope** — most entries below ship as a
+Standard-tier config entry against the templates above regardless of their T1/T2/T3 label.
+
+| Tier | Name | What it is | Original (commercial-scope) cost estimate |
 |---|---|---|---|
 | **T1** | Simulation | Free parameters, solver-backed, non-scripted outcomes | 3–6 days |
 | **T2** | Interactive diagram | Animated, driven by a timeline + a few controls; outcomes authored | 1–2 days |
 | **T3** | Annotated figure | Static accurate SVG + annotation track + hotspots | 2–5 hours |
 
-The tier recorded below is the *pedagogically correct* treatment, not a commitment. The
-totals at the bottom show what that ideal costs, and it is more than one team can build —
-which is exactly why the roadmap defines a v1 subset and ships several concepts one tier
-lower than ideal at first.
-
-A T3 can be promoted to T2/T1 later without rework **if** it is built on the scene-graph +
-anchor conventions from day one. That is the whole reason the anchor system exists.
+Under the template approach, a T1-labelled entry (e.g. "concave mirror ray diagram") and a
+T2-labelled sibling (e.g. "focal length by distant object method") both cost roughly the
+same to add once the ray-optics bench template exists: a config object. The tier label still
+tells you which entries are *interesting enough* to be worth Showcase-tier hand-tuning
+(§7) — that signal is still useful — just not which ones are expensive to build at all.
 
 ---
 
@@ -263,10 +289,22 @@ anchor conventions from day one. That is the whole reason the anchor system exis
 | Biology | 52 | 27 | 18 | 7 |
 | **Total** | **149** | **86** | **50** | **13** |
 
-At the stated per-tier costs that is roughly **86×4 + 50×1.5 + 13×0.4 ≈ 425 engineer-days
-of simulation work alone**, on top of the platform. Two engineers, ~10 months, with zero
-slack for design, review, or QA. This is the single most important number in the plan:
-**the ideal inventory is not shippable, so the roadmap must cut, and cutting is a product
-decision to make up front rather than discover in month seven.**
+**Legacy commercial-scope estimate** (kept for context, no longer the operative number):
+at T1/T2/T3 per-entry costs of full custom implementation, this inventory was ~425
+engineer-days on top of the platform — the reason the original plan cut to a 45–55 "v1
+core." **That estimate assumed every entry gets bespoke rendering/control code, which the
+template approach (PLAN.md §6) makes untrue for most of the inventory.**
+
+**Current (school-MVP) estimate**, per PLAN.md §7/§10: once the six templates exist
+(~1–2 weeks), a Standard-tier config entry against a matching template costs roughly
+**30 minutes to 2 hours** (write reagents/params/config, wire a manifest and explanation,
+sanity-check it renders) — regardless of its legacy T1/T2/T3 label, because that label
+tracked custom-code depth, not config-entry effort. Ray-optics (P-01–P-13, P-19),
+reactions (C-01–C-38 and most Ch 4 reactions), circuits/fields (P-27–P-41) — roughly 78 of
+the 149 entries — are fully reachable this way once Phase 1's templates land. Anatomy
+viewer and process timeline reach a further ~15–20 biology entries. The remainder (mostly
+Ch 4 molecular structure/nomenclature and morphing/cell-division entries) need either a
+small new template or are left as catalog "planned" stubs for this pass — see PLAN.md §7's
+coverage table.
 
 See `PLAN.md` § Roadmap for the v1 subset and § Suggestions for the recommended cut.

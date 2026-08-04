@@ -2,6 +2,7 @@ export * from './components/Slider.js';
 export * from './components/Select.js';
 export * from './components/Toggle.js';
 export * from './components/Panel.js';
+export * from './components/ExplanationPanel.js';
 export * from './components/Button.js';
 export * from './components/Readout.js';
 export * from './components/ParamControls.js';
