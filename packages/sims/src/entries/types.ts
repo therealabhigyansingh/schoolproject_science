@@ -1,10 +1,10 @@
-import type { CircuitBoardConfig, FieldViewerConfig, RayOpticsBenchConfig, ReactionVesselBenchConfig } from '@sci/compositions';
+import type { CircuitBoardConfig, FieldViewerConfig, RayOpticsBenchConfig, ReactionVesselBenchConfig, RefractionBenchConfig } from '@sci/compositions';
 import type { Explanation } from '@sci/ui';
 
 /** Every template a catalog entry may be built against (PLAN.md §6). */
-export type TemplateName = 'ray-optics-bench' | 'reaction-vessel-bench' | 'circuit-board' | 'field-viewer';
+export type TemplateName = 'ray-optics-bench' | 'reaction-vessel-bench' | 'circuit-board' | 'field-viewer' | 'refraction-bench';
 
-export type TemplateConfig = RayOpticsBenchConfig | ReactionVesselBenchConfig | CircuitBoardConfig | FieldViewerConfig;
+export type TemplateConfig = RayOpticsBenchConfig | ReactionVesselBenchConfig | CircuitBoardConfig | FieldViewerConfig | RefractionBenchConfig;
 
 export interface SimRegistryEntry {
   readonly id: string;

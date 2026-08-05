@@ -5,6 +5,8 @@ import {
   type FieldViewerConfig,
   RayOpticsBenchView,
   type RayOpticsBenchConfig,
+  RefractionBenchView,
+  type RefractionBenchConfig,
   ReactionVesselBenchView,
   type ReactionVesselBenchConfig,
 } from '@sci/compositions';
@@ -28,6 +30,8 @@ function TemplateView({ entry }: { entry: SimRegistryEntry }) {
       return <CircuitBoardView config={entry.config as CircuitBoardConfig} />;
     case 'field-viewer':
       return <FieldViewerView config={entry.config as FieldViewerConfig} />;
+    case 'refraction-bench':
+      return <RefractionBenchView config={entry.config as RefractionBenchConfig} />;
     default: {
       const unhandled: never = entry.template;
       throw new Error(`No view registered for template "${String(unhandled)}"`);

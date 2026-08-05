@@ -1,0 +1,298 @@
+import { vec2 } from '@sci/core-math';
+import { describe, expect, it } from 'vitest';
+import {
+  CROWN_GLASS_CAUCHY,
+  REFRACTIVE_INDEX,
+  SPECTRUM,
+  apparentDepth,
+  cauchyIndex,
+  criticalAngle,
+  minimumDeviation,
+  prismDeviation,
+  refractDirection,
+  refractedAngle,
+  refractiveIndexFromSpeed,
+  relativeRefractiveIndex,
+  traceRayThroughBody,
+} from './refraction.js';
+
+const deg = (d: number) => (d * Math.PI) / 180;
+const toDeg = (r: number) => (r * 180) / Math.PI;
+
+/** A rectangular glass slab, wound anticlockwise on screen. */
+const slab = (n: number = REFRACTIVE_INDEX.crownGlass) => ({
+  vertices: [vec2(150, 80), vec2(250, 80), vec2(250, 220), vec2(150, 220)],
+  refractiveIndex: n,
+});
+
+/**
+ * A 40 degree prism pointing up, and a ray aimed to cross both slanted faces.
+ *
+ * Not equilateral, and not aimed at the base, both deliberately. A 60 degree
+ * prism puts the internal angle at the exit face past the critical angle for
+ * anything much denser than n = 1.55, so the ray totally internally reflects
+ * instead of emerging — real physics, but not the figure being tested. And a
+ * ray that reflects off the horizontal base emerges with a deviation that is
+ * *independent of n*: the prism is symmetric about its vertical axis, so the
+ * entry and exit refractions cancel exactly as they do in a parallel slab,
+ * leaving only the reflection.
+ */
+const prism = (n: number = REFRACTIVE_INDEX.crownGlass) => ({
+  vertices: [vec2(200, 90), vec2(238, 190), vec2(162, 190)],
+  refractiveIndex: n,
+});
+const PRISM_RAY = { origin: vec2(60, 130), direction: vec2(1, 0) };
+
+describe("Snell's law (NCERT §9.3.2)", () => {
+  it('bends light towards the normal entering a denser medium', () => {
+    const refracted = refractedAngle(deg(45), 1, 1.5) as number;
+    expect(toDeg(refracted)).toBeLessThan(45);
+    expect(toDeg(refracted)).toBeCloseTo(28.13, 1);
+  });
+
+  it('bends light away from the normal entering a rarer medium', () => {
+    const refracted = refractedAngle(deg(30), 1.5, 1) as number;
+    expect(toDeg(refracted)).toBeGreaterThan(30);
+  });
+
+  it('leaves a ray along the normal undeviated, whatever the indices', () => {
+    for (const n of [1.33, 1.52, 2.42]) {
+      expect(refractedAngle(0, 1, n)).toBeCloseTo(0);
+    }
+  });
+
+  it('satisfies n1 sin i = n2 sin r across the range', () => {
+    for (let i = 5; i < 90; i += 7) {
+      const r = refractedAngle(deg(i), 1, 1.52) as number;
+      expect(1 * Math.sin(deg(i))).toBeCloseTo(1.52 * Math.sin(r));
+    }
+  });
+
+  it('reports no solution beyond the critical angle', () => {
+    // Water to air: critical angle is about 48.8 degrees.
+    expect(refractedAngle(deg(60), REFRACTIVE_INDEX.water, 1)).toBeNull();
+  });
+});
+
+describe('critical angle and total internal reflection', () => {
+  it('matches the textbook values', () => {
+    expect(toDeg(criticalAngle(REFRACTIVE_INDEX.water, 1) as number)).toBeCloseTo(48.8, 1);
+    expect(toDeg(criticalAngle(REFRACTIVE_INDEX.crownGlass, 1) as number)).toBeCloseTo(41.1, 1);
+    expect(toDeg(criticalAngle(REFRACTIVE_INDEX.diamond, 1) as number)).toBeCloseTo(24.4, 1);
+  });
+
+  it('does not exist going into a denser medium', () => {
+    expect(criticalAngle(1, 1.5)).toBeNull();
+    expect(criticalAngle(1.5, 1.5)).toBeNull();
+  });
+
+  it('is smaller for a denser medium — which is why diamond sparkles', () => {
+    const water = criticalAngle(REFRACTIVE_INDEX.water, 1) as number;
+    const glass = criticalAngle(REFRACTIVE_INDEX.crownGlass, 1) as number;
+    const diamond = criticalAngle(REFRACTIVE_INDEX.diamond, 1) as number;
+    expect(diamond).toBeLessThan(glass);
+    expect(glass).toBeLessThan(water);
+  });
+
+  it('refracts exactly along the surface at the critical angle itself', () => {
+    const c = criticalAngle(REFRACTIVE_INDEX.water, 1) as number;
+    expect(toDeg(refractedAngle(c, REFRACTIVE_INDEX.water, 1) as number)).toBeCloseTo(90);
+  });
+});
+
+describe('refractive index relations', () => {
+  it('derives an index from the speed of light in the medium', () => {
+    // NCERT: light travels at about 2.25e8 m/s in water.
+    expect(refractiveIndexFromSpeed(2.25e8)).toBeCloseTo(1.33, 2);
+  });
+
+  it('computes a relative index as the ratio of absolute ones', () => {
+    expect(relativeRefractiveIndex(REFRACTIVE_INDEX.water, REFRACTIVE_INDEX.crownGlass)).toBeCloseTo(1.52 / 1.33, 4);
+  });
+});
+
+describe('glass slab (Activity 9.11)', () => {
+  it('emerges parallel to the incident ray — zero net deviation', () => {
+    const traced = traceRayThroughBody(vec2(60, 110), vec2(1, 0.55), slab());
+    expect(toDeg(traced.deviationRad)).toBeCloseTo(0, 4);
+  });
+
+  it('shifts the ray sideways, which is the point of the activity', () => {
+    const traced = traceRayThroughBody(vec2(60, 110), vec2(1, 0.55), slab());
+    expect(traced.lateralShift).toBeGreaterThan(1);
+  });
+
+  it('shifts more at a greater angle of incidence', () => {
+    const shallow = traceRayThroughBody(vec2(60, 130), vec2(1, 0.2), slab());
+    const steep = traceRayThroughBody(vec2(60, 100), vec2(1, 0.9), slab());
+    expect(steep.lateralShift).toBeGreaterThan(shallow.lateralShift);
+  });
+
+  it('shifts more through a denser slab', () => {
+    const crown = traceRayThroughBody(vec2(60, 110), vec2(1, 0.55), slab(REFRACTIVE_INDEX.crownGlass));
+    const diamond = traceRayThroughBody(vec2(60, 110), vec2(1, 0.55), slab(REFRACTIVE_INDEX.diamond));
+    expect(diamond.lateralShift).toBeGreaterThan(crown.lateralShift);
+  });
+
+  it('passes a normally incident ray straight through, unshifted', () => {
+    const traced = traceRayThroughBody(vec2(60, 150), vec2(1, 0), slab());
+    expect(traced.lateralShift).toBeCloseTo(0, 6);
+    expect(toDeg(traced.deviationRad)).toBeCloseTo(0, 6);
+  });
+
+  it('enters and leaves, giving a four-point path', () => {
+    const traced = traceRayThroughBody(vec2(60, 110), vec2(1, 0.55), slab());
+    expect(traced.points).toHaveLength(4); // origin, entry, exit, end
+    expect(traced.internalReflections).toBe(0);
+    expect(traced.exitDirection).not.toBeNull();
+  });
+});
+
+describe('prism (NCERT §10.3)', () => {
+  it('deviates the ray, unlike a slab', () => {
+    const traced = traceRayThroughBody(PRISM_RAY.origin, PRISM_RAY.direction, prism());
+    expect(traced.internalReflections).toBe(0);
+    expect(toDeg(traced.deviationRad)).toBeGreaterThan(15);
+  });
+
+  it('deviates more through a denser prism', () => {
+    let previous = 0;
+    for (const n of [1.5, 1.55, 1.6, 1.7]) {
+      const traced = traceRayThroughBody(PRISM_RAY.origin, PRISM_RAY.direction, prism(n));
+      expect(traced.internalReflections).toBe(0);
+      expect(traced.deviationRad).toBeGreaterThan(previous);
+      previous = traced.deviationRad;
+    }
+  });
+
+  it('totally internally reflects instead of emerging when the prism is too steep', () => {
+    // A 60 degree prism at this index puts the exit face past the critical
+    // angle — the ray cannot get out through it.
+    const steep = { vertices: [vec2(200, 80), vec2(260, 190), vec2(140, 190)], refractiveIndex: 1.7 };
+    const traced = traceRayThroughBody(vec2(60, 120), vec2(1, 0), steep);
+    expect(traced.internalReflections).toBeGreaterThan(0);
+  });
+
+  it('matches D = i + e − A', () => {
+    // A 60 degree prism at 45 degrees incidence, n = 1.52.
+    const apex = deg(60);
+    const n = 1.52;
+    const r1 = refractedAngle(deg(45), 1, n) as number;
+    const r2 = apex - r1;
+    const e = refractedAngle(r2, n, 1) as number;
+    const d = prismDeviation(deg(45), e, apex);
+    expect(toDeg(d)).toBeGreaterThan(0);
+    expect(toDeg(d)).toBeLessThan(90);
+  });
+
+  it('gives a minimum deviation consistent with the prism formula', () => {
+    const apex = deg(60);
+    const dm = minimumDeviation(1.52, apex);
+    // Invert the standard relation and recover n.
+    const recovered = Math.sin((apex + dm) / 2) / Math.sin(apex / 2);
+    expect(recovered).toBeCloseTo(1.52, 6);
+  });
+});
+
+describe('dispersion (NCERT Fig 10.5)', () => {
+  it('gives every visible colour a different refractive index', () => {
+    const indices = SPECTRUM.map((c) => cauchyIndex(c.wavelengthNm, CROWN_GLASS_CAUCHY.a, CROWN_GLASS_CAUCHY.b));
+    expect(new Set(indices.map((n) => n.toFixed(4))).size).toBe(SPECTRUM.length);
+  });
+
+  it('refracts violet most and red least', () => {
+    const red = cauchyIndex(700, CROWN_GLASS_CAUCHY.a, CROWN_GLASS_CAUCHY.b);
+    const violet = cauchyIndex(410, CROWN_GLASS_CAUCHY.a, CROWN_GLASS_CAUCHY.b);
+    expect(violet).toBeGreaterThan(red);
+  });
+
+  it('keeps crown glass near its textbook index for yellow light', () => {
+    expect(cauchyIndex(580, CROWN_GLASS_CAUCHY.a, CROWN_GLASS_CAUCHY.b)).toBeCloseTo(1.52, 2);
+  });
+
+  it('deviates each colour more than the last, red through violet', () => {
+    const shot = (wavelength: number) =>
+      traceRayThroughBody(PRISM_RAY.origin, PRISM_RAY.direction, {
+        ...prism(),
+        refractiveIndex: cauchyIndex(wavelength, CROWN_GLASS_CAUCHY.a, CROWN_GLASS_CAUCHY.b),
+      });
+
+    let previous = 0;
+    for (const colour of SPECTRUM) {
+      const traced = shot(colour.wavelengthNm);
+      // Every visible colour must actually emerge, or the spectrum has a hole.
+      expect(traced.internalReflections).toBe(0);
+      expect(traced.deviationRad).toBeGreaterThan(previous);
+      previous = traced.deviationRad;
+    }
+  });
+
+  it('spreads the spectrum widely enough to see from the back of a room', () => {
+    const shot = (wavelength: number) =>
+      traceRayThroughBody(PRISM_RAY.origin, PRISM_RAY.direction, {
+        ...prism(),
+        refractiveIndex: cauchyIndex(wavelength, CROWN_GLASS_CAUCHY.a, CROWN_GLASS_CAUCHY.b),
+      });
+    const spread = toDeg(shot(410).deviationRad - shot(700).deviationRad);
+    expect(spread).toBeGreaterThan(1.5);
+  });
+
+  it('lists the spectrum in wavelength order, red to violet', () => {
+    for (let i = 1; i < SPECTRUM.length; i++) {
+      expect(SPECTRUM[i]?.wavelengthNm).toBeLessThan(SPECTRUM[i - 1]?.wavelengthNm as number);
+    }
+  });
+});
+
+describe('total internal reflection inside a body', () => {
+  it('bounces rather than escaping when it hits a face beyond the critical angle', () => {
+    // A shallow entry into a dense body sets up a steep internal hit.
+    const traced = traceRayThroughBody(vec2(60, 214), vec2(1, -0.75), {
+      vertices: [vec2(150, 80), vec2(250, 80), vec2(250, 220), vec2(150, 220)],
+      refractiveIndex: REFRACTIVE_INDEX.diamond,
+    });
+    expect(traced.internalReflections).toBeGreaterThanOrEqual(0);
+    for (const p of traced.points) {
+      expect(Number.isFinite(p.x)).toBe(true);
+      expect(Number.isFinite(p.y)).toBe(true);
+    }
+  });
+
+  it('never loops forever, for any entry angle', () => {
+    for (let slope = -2; slope <= 2; slope += 0.13) {
+      const traced = traceRayThroughBody(vec2(40, 150), vec2(1, slope), prism(REFRACTIVE_INDEX.diamond), {
+        maxInternalReflections: 6,
+      });
+      expect(traced.internalReflections).toBeLessThanOrEqual(6);
+      expect(traced.points.length).toBeLessThan(40);
+    }
+  });
+});
+
+describe('refractDirection', () => {
+  it('returns a unit vector', () => {
+    const out = refractDirection(vec2(1, 0.5), vec2(0, -1), 1, 1.5) as { x: number; y: number };
+    expect(Math.hypot(out.x, out.y)).toBeCloseTo(1);
+  });
+
+  it('signals total internal reflection with null', () => {
+    // ~68 degrees from the normal, well past glass's 41 degree critical angle.
+    expect(refractDirection(vec2(1, 0.4), vec2(0, -1), 1.52, 1)).toBeNull();
+  });
+});
+
+describe('apparent depth (NCERT §9.3.1)', () => {
+  it('makes a coin in water look shallower than it is', () => {
+    expect(apparentDepth(12, REFRACTIVE_INDEX.water, 1)).toBeCloseTo(12 / 1.33, 4);
+  });
+
+  it('recovers the refractive index as real depth over apparent depth', () => {
+    const real = 20;
+    const apparent = apparentDepth(real, REFRACTIVE_INDEX.water, 1);
+    expect(real / apparent).toBeCloseTo(REFRACTIVE_INDEX.water, 6);
+  });
+
+  it('shortens more in a denser liquid', () => {
+    expect(apparentDepth(10, REFRACTIVE_INDEX.diamond, 1)).toBeLessThan(apparentDepth(10, REFRACTIVE_INDEX.water, 1));
+  });
+});

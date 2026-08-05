@@ -4,14 +4,9 @@
  * field-line tracing, the source artwork, the compass probe and the controls.
  */
 
-export type FieldSourceKind = 'bar-magnet' | 'straight-wire' | 'loop' | 'solenoid';
+import type { RangeSpec } from '../shared/range.js';
 
-export interface RangeSpec {
-  readonly min: number;
-  readonly max: number;
-  readonly default: number;
-  readonly step?: number;
-}
+export type FieldSourceKind = 'bar-magnet' | 'straight-wire' | 'loop' | 'solenoid';
 
 export interface FieldViewerConfig {
   readonly id: string;

@@ -50,6 +50,7 @@ export interface EllipseNode extends BaseNode {
   readonly fill?: string;
   readonly stroke?: string;
   readonly strokeWidth?: number;
+  readonly strokeDasharray?: string;
 }
 
 export interface RectNode extends BaseNode {

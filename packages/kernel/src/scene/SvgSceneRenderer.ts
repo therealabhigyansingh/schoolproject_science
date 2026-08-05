@@ -181,6 +181,7 @@ export class SvgSceneRenderer {
         setOptional(el, 'fill', node.fill);
         setOptional(el, 'stroke', node.stroke);
         setOptional(el, 'stroke-width', node.strokeWidth);
+        setOptional(el, 'stroke-dasharray', node.strokeDasharray);
         return;
       case 'rect':
         el.setAttribute('x', String(node.x));
