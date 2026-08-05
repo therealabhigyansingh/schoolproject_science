@@ -1,4 +1,4 @@
-import { labToHex } from '@sci/core-math';
+import { type LabColor, ensureLightnessSeparation, hexToLab, labToHex } from '@sci/core-math';
 import { ParticleSystem, brownianJitter, confineBox, drag, gravity, integrate, settleFloor } from '@sci/engine-physics';
 import { type Reaction, REACTIONS, SUBSTANCES, Vessel } from '@sci/engine-chemistry';
 import { buildAnnotationScene } from '@sci/engine-annotate';
@@ -186,7 +186,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     let spawned = this.precipitateSpawned.get(substanceId) ?? 0;
     if (spawned >= wanted) return;
 
-    const colour = labToHex(SUBSTANCES[substanceId]?.labColor ?? { l: 90, a: 0, b: 0 });
+    const colour = this.grainColour(SUBSTANCES[substanceId]?.labColor ?? { l: 90, a: 0, b: 0 });
     const bounds = innerBounds(this.config.vesselKind);
     const surfaceY = liquidSurfaceY(this.config.vesselKind, FILL_FRACTION);
     while (spawned < wanted) {
@@ -201,6 +201,49 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
       spawned++;
     }
     this.precipitateSpawned.set(substanceId, spawned);
+  }
+
+  /**
+   * A precipitate colour guaranteed to read against the liquid it forms in.
+   *
+   * Barium sulfate really is white and really does form in a near-colourless
+   * solution, so drawing both at their true colours is accurate and completely
+   * invisible. `ensureLightnessSeparation` keeps the hue and shifts only the
+   * lightness, which is the same trade a textbook makes when it outlines a
+   * white precipitate in grey.
+   */
+  private grainColour(base: LabColor): string {
+    const liquid = hexToLab(this.vessel.appearance().fillColorHex);
+    return labToHex(ensureLightnessSeparation(base, liquid));
+  }
+
+  /** Re-tints the settled and falling grains against the liquid's current colour. */
+  private recolourPrecipitate(): void {
+    const appearance = this.vessel.appearance();
+    if (appearance.turbidity <= 0) return;
+    const colour = this.grainColour(hexToLab(appearance.precipitateColorHex));
+    for (const particle of this.particles.all()) {
+      // Grains only — a gas bubble carries a finite lifetime and its own colour.
+      if (!Number.isFinite(particle.lifetime)) particle.fill = colour;
+    }
+  }
+
+  /**
+   * Fraction of the precipitate grains that have come to rest on the floor.
+   *
+   * Grains are the particles with no natural expiry; gas bubbles carry a
+   * finite lifetime and must not be counted, since they rise and vanish.
+   */
+  private settledFraction(): number {
+    const floor = floorY(this.config.vesselKind);
+    let grains = 0;
+    let settled = 0;
+    for (const particle of this.particles.all()) {
+      if (Number.isFinite(particle.lifetime)) continue;
+      grains++;
+      if (particle.y >= floor - 0.5) settled++;
+    }
+    return grains === 0 ? 0 : settled / grains;
   }
 
   /** Emits bubbles continuously while the reaction runs, then stops. */
@@ -244,6 +287,12 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
         if (effect.type === 'precipitate') this.syncPrecipitate(effect.substanceId);
         if (effect.type === 'gasEvolved') this.emitGas(effect.substanceId, dt);
       }
+      // Re-tint every grain, not just the new ones. The liquid's colour moves
+      // as the reaction runs, so a grain spawned at the start would otherwise
+      // keep a contrast offset computed against a colour that has since
+      // changed — leaving the earliest and latest grains visibly different
+      // shades of the same solid.
+      this.recolourPrecipitate();
     }
 
     const bounds = innerBounds(this.config.vesselKind);
@@ -338,7 +387,16 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
           // The suspended solid's own colour, not a hardcoded white — a copper
           // deposit clouds a solution differently from barium sulfate.
           fill: appearance.precipitateColorHex,
-          opacity: appearance.turbidity * 0.55,
+          // Cloudiness is *suspended* solid, so it clears as the grains settle
+          // out, exactly as a real vessel does. `Vessel.appearance()` reports
+          // how cloudy the liquid would be with everything still in
+          // suspension — a chemistry quantity — and the settling is a property
+          // of the particle system, which lives here.
+          //
+          // This is also what makes the precipitate visible at all: the haze
+          // is drawn in the precipitate's own colour, so a white solid used to
+          // sit under a white fog on a near-colourless liquid.
+          opacity: appearance.turbidity * 0.55 * (1 - this.settledFraction()),
         },
         { type: 'path', id: 'vessel-outline', d: vesselOutlinePath(kind), stroke: 'var(--border-strong)', strokeWidth: 2.5, fill: 'none', strokeLinecap: 'round' },
       ]),

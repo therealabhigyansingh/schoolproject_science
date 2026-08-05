@@ -1,3 +1,4 @@
+import { hexToLab } from '@sci/core-math';
 import { describe, expect, it } from 'vitest';
 import { ReactionVesselBenchSim } from './ReactionVesselBenchSim.js';
 import type { ReactionVesselBenchConfig } from './config.js';
@@ -187,5 +188,97 @@ describe('ReactionVesselBenchSim: temperature (exothermic neutralisation)', () =
     expect(midway).toBeGreaterThan(25);
     expect(midway).toBeLessThan(28);
     expect(settled).toBeCloseTo(28); // 25 + the reaction's declared +3 °C
+  });
+});
+
+/**
+ * A white precipitate forming in a near-colourless solution is the hardest
+ * case in the whole template: barium sulfate is white, the solution it forms
+ * in is barely tinted, and the turbidity haze is drawn in the precipitate's
+ * own colour. Rendered literally, that is a white solid under a white fog on a
+ * white liquid — accurate and completely invisible.
+ */
+describe('ReactionVesselBenchSim — precipitate legibility', () => {
+  const config: ReactionVesselBenchConfig = {
+    id: 'legibility',
+    title: 'Barium sulfate',
+    reactionId: 'doubleDisplacementBariumSulfate',
+    vesselKind: 'beaker',
+    reactionDurationS: 2,
+    reagents: [
+      { substanceId: 'sodiumSulfate', label: 'Na2SO4', min: 0.2, max: 2, default: 1, unit: 'mol' },
+      { substanceId: 'bariumChloride', label: 'BaCl2', min: 0.2, max: 2, default: 1, unit: 'mol' },
+    ],
+  };
+
+  const turbidityOpacity = (sim: ReactionVesselBenchSim): number => {
+    const vessel = sim.getScene(0).find((n) => n.id === 'vessel') as { children: readonly { id: string; opacity?: number }[] };
+    return vessel.children.find((c) => c.id === 'vessel-turbidity')?.opacity ?? 0;
+  };
+
+  const grains = (sim: ReactionVesselBenchSim): readonly { fill: string; y: number }[] => {
+    const layer = sim.getScene(0).find((n) => n.id === 'reaction-particles') as { particles: readonly { fill: string; y: number }[] };
+    return layer.particles;
+  };
+
+  const liquidFill = (sim: ReactionVesselBenchSim): string => {
+    const vessel = sim.getScene(0).find((n) => n.id === 'vessel') as { children: readonly { id: string; fill?: string }[] };
+    return vessel.children.find((c) => c.id === 'vessel-liquid')?.fill ?? '';
+  };
+
+  it('clouds the liquid while the precipitate is still in suspension', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    sim.mix();
+    run(sim, 1);
+    expect(turbidityOpacity(sim)).toBeGreaterThan(0.05);
+  });
+
+  it('clears the liquid again once the precipitate has settled', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    sim.mix();
+    run(sim, 1);
+    const cloudy = turbidityOpacity(sim);
+
+    run(sim, 12); // long enough for every grain to reach the floor
+    const cleared = turbidityOpacity(sim);
+
+    expect(cleared).toBeLessThan(cloudy);
+    expect(cleared).toBeLessThan(0.02);
+  });
+
+  it('leaves the settled grains visible against the cleared liquid', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    sim.mix();
+    run(sim, 13);
+
+    const settled = grains(sim);
+    expect(settled.length).toBeGreaterThan(0);
+
+    const liquid = hexToLab(liquidFill(sim));
+    for (const grain of settled) {
+      const separation = Math.abs(hexToLab(grain.fill).l - liquid.l);
+      expect(separation).toBeGreaterThan(10);
+    }
+  });
+
+  it('gives every grain the same shade, however early it formed', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    sim.mix();
+    run(sim, 13);
+    // The liquid's colour shifts as the reaction runs, so grains tinted once
+    // at spawn would end up in visibly different shades.
+    expect(new Set(grains(sim).map((g) => g.fill)).size).toBe(1);
+  });
+
+  it('replays identically after a reset, tinting included', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    sim.mix();
+    run(sim, 4);
+    const first = JSON.stringify(sim.getScene(0));
+
+    sim.reset();
+    sim.mix();
+    run(sim, 4);
+    expect(JSON.stringify(sim.getScene(0))).toBe(first);
   });
 });

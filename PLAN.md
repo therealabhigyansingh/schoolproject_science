@@ -301,6 +301,22 @@ Three supporting invariants this required:
 - The suspended cloud is drawn in the precipitate's own mixed colour rather than a hardcoded
   white — a copper deposit does not cloud a solution the way barium sulfate does.
 
+Two further changes were needed before a precipitate was actually *visible*:
+
+- **The liquid clears as the precipitate settles.** Cloudiness is suspended solid, so the
+  turbidity overlay is scaled by the fraction of grains still falling. `Vessel.appearance()`
+  reports how cloudy the liquid would be with everything in suspension — a chemistry
+  quantity — and the settling is a property of the particle system, which lives in the
+  composition. This is also what makes the solid readable: the haze is drawn in the
+  precipitate's own colour, so a white solid used to sit under a white fog.
+- **Grain colour is separated in lightness from the liquid.** Barium sulfate really is white
+  and really does form in a near-colourless solution, so drawing both at their true colours
+  is accurate and completely unreadable. `ensureLightnessSeparation` (core-math) shifts L*
+  only, leaving hue and chroma alone, so the solid still reads as white-ish — the same trade
+  a textbook makes when it outlines a white precipitate in grey. Every grain is re-tinted
+  each step rather than once at spawn, because the liquid's colour moves during the reaction
+  and grains tinted against a stale colour end up in visibly different shades.
+
 Known limitation, not addressed: `Vessel` mixes dissolved colours by *ratio*, so reagent
 amount alone does not deepen a single reagent's colour. Modelling concentration properly
 needs a solvent volume the vessel does not track, and diluting everything against water

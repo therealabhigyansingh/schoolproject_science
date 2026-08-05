@@ -175,3 +175,33 @@ export function contrastRatio(a: RgbColor, b: RgbColor): number {
   const darker = Math.min(la, lb);
   return (lighter + 0.05) / (darker + 0.05);
 }
+
+/**
+ * Returns `colour` nudged in lightness until it is at least `minDelta` L* away
+ * from `against`, so the two stay tellable apart when drawn on top of one
+ * another. Hue and chroma are untouched, so the result still reads as the same
+ * colour — a white precipitate stays white-ish rather than turning blue.
+ *
+ * This exists because scientific accuracy and legibility genuinely conflict
+ * here: barium sulfate really is white and it really does form in a
+ * near-colourless solution, so drawing both at their true colours is correct
+ * and completely unreadable. Textbook diagrams make the same trade every time
+ * they outline a white precipitate in grey.
+ *
+ * Prefers to move *away* from mid-grey — a solid usually reads better as a
+ * shade against a pale liquid — and flips direction when the first choice
+ * would run past the end of the L* range.
+ */
+export function ensureLightnessSeparation(colour: LabColor, against: LabColor, minDelta = 18): LabColor {
+  const delta = colour.l - against.l;
+  if (Math.abs(delta) >= minDelta) return colour;
+
+  // Tie-break away from whichever end of the range is further off, so there is
+  // always somewhere to go.
+  const direction = delta !== 0 ? Math.sign(delta) : against.l > 50 ? -1 : 1;
+  const preferred = against.l + direction * minDelta;
+  if (preferred >= 0 && preferred <= 100) return { ...colour, l: preferred };
+
+  const fallback = against.l - direction * minDelta;
+  return { ...colour, l: Math.min(100, Math.max(0, fallback)) };
+}

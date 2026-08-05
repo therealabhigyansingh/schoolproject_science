@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hexToLab, hexToRgb, labToHex, mixLabWeighted, rgbToLab, rgbToHex } from './color.js';
+import { ensureLightnessSeparation, hexToLab, hexToRgb, labToHex, mixLabWeighted, rgbToLab, rgbToHex } from './color.js';
 
 describe('colour conversions', () => {
   it('round-trips RGB -> LAB -> RGB within rounding tolerance', () => {
@@ -50,5 +50,52 @@ describe('colour conversions', () => {
     expect(rgbToHex({ r: 0, g: 0, b: 0 })).toBe('#000000');
     expect(rgbToHex({ r: 255, g: 255, b: 255 })).toBe('#ffffff');
     expect(rgbToHex({ r: 300, g: -10, b: 128 })).toBe('#ff0080');
+  });
+});
+
+describe('ensureLightnessSeparation', () => {
+  const white = { l: 100, a: 0, b: 0 };
+  const paleLiquid = { l: 95, a: -2, b: -4 };
+
+  it('leaves a colour alone when it already contrasts', () => {
+    const dark = { l: 30, a: 10, b: 20 };
+    expect(ensureLightnessSeparation(dark, paleLiquid)).toEqual(dark);
+  });
+
+  it('separates a white precipitate from a near-colourless solution', () => {
+    const result = ensureLightnessSeparation(white, paleLiquid);
+    expect(Math.abs(result.l - paleLiquid.l)).toBeGreaterThanOrEqual(18);
+  });
+
+  it('keeps hue and chroma, so the colour still reads as itself', () => {
+    const blue = { l: 92, a: -6, b: -18 };
+    const result = ensureLightnessSeparation(blue, { l: 90, a: 0, b: 0 });
+    expect(result.a).toBe(blue.a);
+    expect(result.b).toBe(blue.b);
+  });
+
+  it('flips direction rather than running off the top of the range', () => {
+    // Pushing white further towards lighter is impossible, so it must darken.
+    const result = ensureLightnessSeparation(white, paleLiquid);
+    expect(result.l).toBeLessThan(paleLiquid.l);
+    expect(result.l).toBeGreaterThanOrEqual(0);
+  });
+
+  it('flips direction rather than running off the bottom of the range', () => {
+    const black = { l: 0, a: 0, b: 0 };
+    const result = ensureLightnessSeparation(black, { l: 5, a: 0, b: 0 });
+    expect(result.l).toBeGreaterThan(5);
+    expect(result.l).toBeLessThanOrEqual(100);
+  });
+
+  it('always achieves the requested separation, for any pair', () => {
+    for (let a = 0; a <= 100; a += 7) {
+      for (let b = 0; b <= 100; b += 11) {
+        const result = ensureLightnessSeparation({ l: a, a: 3, b: -3 }, { l: b, a: 0, b: 0 }, 18);
+        expect(Math.abs(result.l - b)).toBeGreaterThanOrEqual(18 - 1e-9);
+        expect(result.l).toBeGreaterThanOrEqual(0);
+        expect(result.l).toBeLessThanOrEqual(100);
+      }
+    }
   });
 });

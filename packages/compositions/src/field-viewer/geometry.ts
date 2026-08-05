@@ -5,8 +5,20 @@ import type { FieldSourceKind } from './config.js';
 export const STAGE = { viewBoxWidth: 440, viewBoxHeight: 300 };
 export const CENTRE: Vec2 = vec2(STAGE.viewBoxWidth / 2, STAGE.viewBoxHeight / 2);
 
-/** Trace a little beyond the visible stage so lines leave the frame cleanly rather than stopping at the edge. */
-export const TRACE_BOUNDS: Bounds = { minX: -60, minY: -60, maxX: STAGE.viewBoxWidth + 60, maxY: STAGE.viewBoxHeight + 60 };
+/**
+ * Trace well beyond the visible stage. The outermost loops bulge past the
+ * frame before curving back to the south pole, and stopping the trace at the
+ * frame edge would cut them off mid-arc — so the part that *is* visible would
+ * end in mid-air instead of continuing off-screen. The SVG viewBox clips the
+ * excess for free.
+ */
+const TRACE_MARGIN = 240;
+export const TRACE_BOUNDS: Bounds = {
+  minX: -TRACE_MARGIN,
+  minY: -TRACE_MARGIN,
+  maxX: STAGE.viewBoxWidth + TRACE_MARGIN,
+  maxY: STAGE.viewBoxHeight + TRACE_MARGIN,
+};
 
 export const MAGNET = { length: 110, bodyHeight: 34 };
 export const LOOP = { radius: 62 };
@@ -55,20 +67,36 @@ export function elementsFor(kind: FieldSourceKind, params: SourceParams): FieldE
  */
 export function seedsFor(kind: FieldSourceKind): Vec2[] {
   switch (kind) {
-    case 'bar-magnet': {
-      // A ring of seeds around the north pole: every line leaves N, so this
-      // catches the whole family exactly once.
-      const north = vec2(CENTRE.x + MAGNET.length / 2, CENTRE.y);
-      return ringAround(north, 11, 14);
-    }
+    case 'bar-magnet':
+      // Seeds up and down the magnet's perpendicular bisector. Every field
+      // line of a dipole crosses that bisector exactly once, so one seed per
+      // offset picks out one complete N-to-S loop, and tracing both ways from
+      // it draws the whole loop — giving the evenly graded, symmetric family
+      // the textbook shows.
+      //
+      // Seeding a ring around the north pole instead (the previous approach)
+      // has two faults. The seed lying on the magnet's axis sits where the
+      // field is purely axial, so its "line" is dead straight and runs off to
+      // the frame edge without ever curving back. And the remaining ring
+      // angles map to loops of wildly different sizes, several of which leave
+      // the traced region before returning, so they read as stray lines rather
+      // than as a field.
+      return [26, 40, 58, 80, 108, 142].flatMap((d) => [vec2(CENTRE.x, CENTRE.y - d), vec2(CENTRE.x, CENTRE.y + d)]);
     case 'straight-wire':
       // Concentric circles at increasing radius.
       return [22, 38, 58, 82, 110].map((r) => vec2(CENTRE.x + r, CENTRE.y));
     case 'loop': {
-      // Around each crossing, plus a couple far out for the dipole-like tail.
+      // Rings close in to each crossing, where the field still looks like a
+      // straight conductor's. Then seeds further out along the same vertical,
+      // beyond the wires, for the dipole-like outer loops.
+      //
+      // Not on the axis: a seed on the loop's axis lies where the field is
+      // purely axial and traces a straight line off the frame, the same
+      // artefact the bar magnet had.
       const top = vec2(CENTRE.x, CENTRE.y - LOOP.radius);
       const bottom = vec2(CENTRE.x, CENTRE.y + LOOP.radius);
-      return [...ringAround(top, 6, 12), ...ringAround(bottom, 6, 12), vec2(CENTRE.x + 130, CENTRE.y), vec2(CENTRE.x - 130, CENTRE.y)];
+      const outer = [22, 48, 84].flatMap((d) => [vec2(CENTRE.x, CENTRE.y - LOOP.radius - d), vec2(CENTRE.x, CENTRE.y + LOOP.radius + d)]);
+      return [...ringAround(top, 6, 12), ...ringAround(bottom, 6, 12), ...outer];
     }
     case 'solenoid': {
       // Along the axis inside (these run out of one end and back to the other)

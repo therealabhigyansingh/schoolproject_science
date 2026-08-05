@@ -254,3 +254,67 @@ describe('FieldViewerSim — scene integrity', () => {
     expect(JSON.stringify(sim.getScene(0))).toBe(first);
   });
 });
+
+/**
+ * A bar magnet's field lines should read as an evenly graded family of closed
+ * loops running north to south, not as a scatter of strays.
+ *
+ * The previous seeding — a ring of points around the north pole — produced
+ * both faults at once. One ring seed lay on the magnet's axis, where the field
+ * is purely axial, so its line ran dead straight to the frame edge and never
+ * curved back. The rest mapped to loops of very different sizes, several
+ * leaving the traced region before returning.
+ */
+describe('FieldViewerSim — bar magnet field shape', () => {
+  const lines = (sim: FieldViewerSim): { x: number; y: number }[][] => {
+    const group = sim.getScene(0).find((n) => n.id === 'field-lines') as {
+      children: readonly { points: readonly (readonly [number, number])[] }[];
+    };
+    return group.children.map((c) => c.points.map(([x, y]) => ({ x, y })));
+  };
+
+  it('draws no straight line running off to the frame edge', () => {
+    const sim = new FieldViewerSim(barMagnetConfig);
+    sim.step(DT);
+    for (const line of lines(sim)) {
+      const start = line[0] as { x: number; y: number };
+      const end = line[line.length - 1] as { x: number; y: number };
+      const span = Math.hypot(end.x - start.x, end.y - start.y);
+      // Arc length along the polyline versus straight-line distance between
+      // the ends. A genuine field line curves, so its arc is meaningfully
+      // longer than its chord; a straight axial escapee has the two equal.
+      let arc = 0;
+      for (let i = 1; i < line.length; i++) {
+        const a = line[i - 1] as { x: number; y: number };
+        const b = line[i] as { x: number; y: number };
+        arc += Math.hypot(b.x - a.x, b.y - a.y);
+      }
+      if (span > 120) expect(arc / span).toBeGreaterThan(1.15);
+    }
+  });
+
+  it('is symmetric above and below the magnet', () => {
+    const sim = new FieldViewerSim(barMagnetConfig);
+    sim.step(DT);
+    const drawn = lines(sim);
+    const above = drawn.filter((l) => (l[Math.floor(l.length / 2)] as { y: number }).y < 150).length;
+    const below = drawn.filter((l) => (l[Math.floor(l.length / 2)] as { y: number }).y > 150).length;
+    expect(above).toBe(below);
+    expect(above).toBeGreaterThan(3);
+  });
+
+  it('closes its loops: each line starts and ends near the magnet', () => {
+    const sim = new FieldViewerSim(barMagnetConfig);
+    sim.step(DT);
+    // Every seed sits on the perpendicular bisector, so tracing both ways must
+    // reach the two pole regions rather than wandering off.
+    let closed = 0;
+    for (const line of lines(sim)) {
+      const start = line[0] as { x: number; y: number };
+      const end = line[line.length - 1] as { x: number; y: number };
+      const nearMagnet = (p: { x: number; y: number }) => Math.hypot(p.x - 220, p.y - 150) < 90;
+      if (nearMagnet(start) && nearMagnet(end)) closed++;
+    }
+    expect(closed).toBeGreaterThanOrEqual(lines(sim).length - 2);
+  });
+});
