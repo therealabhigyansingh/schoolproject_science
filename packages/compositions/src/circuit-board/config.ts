@@ -32,6 +32,18 @@ export interface SwitchToggle {
 
 export type CircuitQuantity = 'current' | 'voltage' | 'power' | 'resistance';
 
+/**
+ * What to animate along the wires.
+ *
+ * `both` is the default because the *relationship* is the teaching point:
+ * conventional current was defined as the flow of positive charge before
+ * anyone knew what actually moves, so the electrons that really carry the
+ * current in a metal drift the opposite way (NCERT §11.1). Seeing the two
+ * streams pass each other in opposite directions makes that concrete in a way
+ * a sentence in the textbook does not.
+ */
+export type FlowMode = 'electron' | 'conventional' | 'both';
+
 export interface CircuitReadout {
   /** Any network node id — a component, a group, or the root for whole-circuit values. */
   readonly nodeId: string;
@@ -57,8 +69,10 @@ export interface CircuitBoardConfig {
   readonly toggles?: readonly SwitchToggle[];
   /** Defaults to whole-circuit current, voltage and resistance if omitted. */
   readonly readouts?: readonly CircuitReadout[];
-  /** Animated charge dots along the wires, speed proportional to local current. Default true. */
+  /** Animated charge carriers along the wires, speed proportional to local current. Default true. */
   readonly showChargeFlow?: boolean;
+  /** Which carriers to show on load. Defaults to `both`; the teacher can switch live. */
+  readonly defaultFlowMode?: FlowMode;
   /** Extra note rendered under the schematic, e.g. what to watch for. */
   readonly hint?: string;
 }

@@ -9,9 +9,9 @@ import { CENTRE, LOOP, MAGNET, SOLENOID } from './geometry.js';
  * so the picture and the model can't drift: both read the same constants.
  */
 
-const NORTH = 'var(--sci-pole-north, #dc2626)';
-const SOUTH = 'var(--sci-pole-south, #2563eb)';
-const METAL = 'var(--sci-conductor, #6b7280)';
+const NORTH = 'var(--sci-pole-north)';
+const SOUTH = 'var(--sci-pole-south)';
+const METAL = 'var(--sci-conductor)';
 
 function barMagnetArt(reversed: boolean): SceneNode[] {
   const half = MAGNET.length / 2;

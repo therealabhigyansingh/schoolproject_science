@@ -133,7 +133,7 @@ gap — fix the template, don't special-case the simulation.
 |---|---|---|
 | Language | TypeScript, `strict` | Cheap to keep, catches real bugs, no reason to drop it |
 | UI | React 19 + Vite | Ecosystem, and React is kept *out* of the simulation loop |
-| Rendering | SVG primary, Canvas 2D for particle layers | SVG for resolution independence and per-part control; Canvas only where node count breaks it |
+| Rendering | SVG primary, Canvas 2D for dense particle layers | SVG for resolution independence and per-part control; Canvas only where node count breaks it. **Both** backends must draw `particle-layer` nodes — `SvgSceneRenderer` originally drew none, so every particle in the project was invisible while every simulation test passed, because those tests assert against `getScene()` data rather than rendered output |
 | Simulation state | Plain TS classes, **outside React** | React re-render per frame is the #1 way this gets slow, and it was already built this way in Phase 0 — keep it, it isn't extra cost |
 | Live readouts | `useLiveReadouts()` re-renders panels at 10 Hz | Keeping React out of the 60 Hz loop also froze every probe readout and state caption until an unrelated re-render. One low-rate ticker is the seam: numbers changing faster than ~10 Hz are unreadable anyway, and the per-frame work stays outside React |
 | Styling | Hand-written CSS per component, against the `tokens.css` custom-property system | See Phase 0 §3.1 note (unchanged) |
@@ -328,11 +328,19 @@ Two decisions worth recording:
   Letting those flow through the arithmetic gives the physically right answer in both
   positions with no branching: an infinite branch in series stops the circuit, while the
   same branch in parallel contributes 0 to the conductance sum and is ignored.
-- **Current is animated as charge dots**, at a speed set by the *local* current. This is
-  why series and parallel look different at a glance rather than only in the readouts: in
-  series every dot moves at one speed, while in parallel the low-resistance branch visibly
-  outruns the high one. Wires are tagged by the network node whose current they carry, so
-  this needs no per-simulation wiring.
+- **Current is animated as moving charge carriers**, at a speed set by the *local* current.
+  This is why series and parallel look different at a glance rather than only in the
+  readouts: in series every carrier moves at one speed, while in parallel the low-resistance
+  branch visibly outruns the high one. Wires are tagged by the network node whose current
+  they carry, so this needs no per-simulation wiring.
+- **Electrons and conventional current are both shown, moving in opposite directions**
+  (default; switchable to either alone). Current was defined as the flow of positive charge
+  before anyone knew electrons carry it in a metal, so the electrons drift from the negative
+  terminal round to the positive one — against the current arrow (NCERT §11.1). Seeing the
+  two streams pass each other makes that concrete in a way the sentence in the textbook does
+  not. They are distinguished by **shape as well as colour** — round electrons, arrowhead
+  current — because tokens.css forbids encoding meaning by hue alone inside a `--sci-*`
+  context, and blue/yellow is the worst pair for tritanopia.
 
 ### 6.4 Field viewer template — **built**
 

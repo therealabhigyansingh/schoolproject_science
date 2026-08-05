@@ -209,3 +209,141 @@ describe('bulbBrightness', () => {
     expect(bulbBrightness(Number.NaN)).toBe(0);
   });
 });
+
+type Carrier = { x: number; y: number; shape?: string; fill: string; rotation?: number };
+
+function carriers(sim: CircuitBoardSim): readonly Carrier[] {
+  const layer = sim.getScene(0).find((n) => n.id === 'charge-flow') as { particles: readonly Carrier[] };
+  return layer.particles;
+}
+
+function run(sim: CircuitBoardSim, seconds: number): void {
+  for (let i = 0; i < Math.round(seconds / DT); i++) sim.step(DT);
+}
+
+const electrons = (sim: CircuitBoardSim) => carriers(sim).filter((c) => (c.shape ?? 'circle') === 'circle');
+const currentArrows = (sim: CircuitBoardSim) => carriers(sim).filter((c) => c.shape === 'triangle');
+
+/**
+ * Only the carriers on the horizontal top run, where the network sits.
+ *
+ * The x bounds matter: the left and right return wires are vertical at
+ * x = 50 and x = 410 and *pass through* y = 100 at their top ends, so a
+ * y-only filter picks up carriers heading downwards and makes an arrowhead
+ * test read 180 degrees instead of 90. The y tolerance allows for the
+ * two lanes being offset either side of the wire in `both` mode.
+ */
+const TOP_WIRE_Y = 100;
+const onTopWire = (list: readonly Carrier[]) => list.filter((c) => c.x > 60 && c.x < 400 && Math.abs(c.y - TOP_WIRE_Y) < 6);
+
+describe('CircuitBoardSim — electrons and conventional current', () => {
+  it('shows both streams by default', () => {
+    const sim = new CircuitBoardSim(seriesConfig);
+    sim.step(DT);
+    expect(electrons(sim).length).toBeGreaterThan(0);
+    expect(currentArrows(sim).length).toBeGreaterThan(0);
+    expect(electrons(sim).length).toBe(currentArrows(sim).length);
+  });
+
+  it('drifts electrons in the OPPOSITE direction to conventional current', () => {
+    // This is the physics the simulation exists to show (NCERT 11.1): current
+    // was defined as positive-charge flow before anyone knew electrons carry
+    // it, so the electrons in a metal move the other way.
+    const sim = new CircuitBoardSim(seriesConfig);
+    sim.step(DT);
+
+    const firstElectron = electrons(sim)[0] as Carrier;
+    const firstArrow = currentArrows(sim)[0] as Carrier;
+    run(sim, 0.4);
+    const laterElectron = electrons(sim)[0] as Carrier;
+    const laterArrow = currentArrows(sim)[0] as Carrier;
+
+    const electronStep = laterElectron.x - firstElectron.x;
+    const arrowStep = laterArrow.x - firstArrow.x;
+    expect(Math.abs(electronStep)).toBeGreaterThan(1);
+    expect(Math.abs(arrowStep)).toBeGreaterThan(1);
+    expect(Math.sign(electronStep)).toBe(-Math.sign(arrowStep));
+  });
+
+  it('distinguishes the two by shape, not colour alone', () => {
+    // tokens.css: never encode meaning by hue alone inside a --sci-* context.
+    const sim = new CircuitBoardSim(seriesConfig);
+    sim.step(DT);
+    expect(new Set(electrons(sim).map((c) => c.shape ?? 'circle'))).toEqual(new Set(['circle']));
+    expect(new Set(currentArrows(sim).map((c) => c.shape))).toEqual(new Set(['triangle']));
+    expect(electrons(sim)[0]?.fill).not.toBe(currentArrows(sim)[0]?.fill);
+  });
+
+  it('points the current arrowheads along the wire they sit on', () => {
+    const sim = new CircuitBoardSim(seriesConfig);
+    sim.step(DT);
+    for (const arrow of currentArrows(sim)) {
+      expect(Number.isFinite(arrow.rotation as number)).toBe(true);
+    }
+    // The top wire runs left to right, so its arrows point right: a triangle
+    // drawn pointing up needs +90 degrees to aim along +x.
+    const topArrows = onTopWire(currentArrows(sim));
+    expect(topArrows.length).toBeGreaterThan(0);
+    for (const arrow of topArrows) expect(arrow.rotation).toBeCloseTo(90);
+  });
+
+  it('separates the two streams into their own lanes so they do not overlap', () => {
+    const sim = new CircuitBoardSim(seriesConfig);
+    sim.step(DT);
+    const topElectrons = onTopWire(electrons(sim));
+    const topArrows = onTopWire(currentArrows(sim));
+    expect(topElectrons.length).toBeGreaterThan(0);
+    expect(topArrows.length).toBeGreaterThan(0);
+    // On a horizontal wire the lanes are separated vertically.
+    expect(topElectrons[0]?.y).not.toBeCloseTo(topArrows[0]?.y as number);
+  });
+
+  it('shows only what the flow mode asks for', () => {
+    const sim = new CircuitBoardSim(seriesConfig);
+
+    sim.params.set('flow', 'electron');
+    sim.step(DT);
+    expect(electrons(sim).length).toBeGreaterThan(0);
+    expect(currentArrows(sim)).toHaveLength(0);
+
+    sim.params.set('flow', 'conventional');
+    sim.step(DT);
+    expect(electrons(sim)).toHaveLength(0);
+    expect(currentArrows(sim).length).toBeGreaterThan(0);
+  });
+
+  it('centres a single stream on the wire rather than leaving it off to one side', () => {
+    const sim = new CircuitBoardSim(seriesConfig);
+    sim.params.set('flow', 'electron');
+    sim.step(DT);
+    const topElectrons = onTopWire(electrons(sim));
+    expect(topElectrons.length).toBeGreaterThan(0);
+    // Every one sits exactly on the wire's centre line.
+    const ys = new Set(topElectrons.map((c) => c.y.toFixed(4)));
+    expect(ys).toEqual(new Set([TOP_WIRE_Y.toFixed(4)]));
+  });
+
+  it('honours a config default flow mode', () => {
+    const sim = new CircuitBoardSim({ ...seriesConfig, id: 'electron-default', defaultFlowMode: 'electron' });
+    sim.step(DT);
+    expect(currentArrows(sim)).toHaveLength(0);
+    expect(electrons(sim).length).toBeGreaterThan(0);
+  });
+
+  it('draws a key naming what the symbols are', () => {
+    const sim = new CircuitBoardSim(seriesConfig);
+    sim.step(DT);
+    const legend = sim.getScene(0).find((n) => n.id === 'circuit-legend') as { children: readonly { id: string; text?: string }[] };
+    const text = legend.children.map((c) => c.text ?? '').join(' ');
+    expect(text).toContain('electrons');
+    expect(text).toContain('conventional current');
+  });
+
+  it('drops the key and the flow control when charge flow is switched off', () => {
+    const sim = new CircuitBoardSim({ ...seriesConfig, id: 'no-flow-legend', showChargeFlow: false });
+    sim.step(DT);
+    const legend = sim.getScene(0).find((n) => n.id === 'circuit-legend') as { children: readonly unknown[] };
+    expect(legend.children).toHaveLength(0);
+    expect(sim.params.schema.flow).toBeUndefined();
+  });
+});

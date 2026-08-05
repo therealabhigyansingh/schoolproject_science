@@ -12,8 +12,8 @@ import type { SceneNode } from '@sci/kernel';
  * simulation is doing. Adding a component type is a case here plus a symbol.
  */
 
-const STROKE = 'var(--sci-circuit-wire, #334155)';
-const BODY_FILL = 'var(--surface-raised, #ffffff)';
+const STROKE = 'var(--sci-circuit-wire)';
+const BODY_FILL = 'var(--surface-raised)';
 
 /** Saturating brightness curve: no config needed, and never leaves [0, 1). */
 export function bulbBrightness(powerW: number): number {
@@ -73,7 +73,7 @@ function bulbSymbol(placed: PlacedComponent, solution: ElementSolution | undefin
       cx: centre.x,
       cy: centre.y,
       r: r + 10 * brightness,
-      fill: 'var(--sci-glow, #fbbf24)',
+      fill: 'var(--sci-filament-glow)',
       opacity: 0.55 * brightness,
     },
     {
@@ -91,7 +91,7 @@ function bulbSymbol(placed: PlacedComponent, solution: ElementSolution | undefin
       type: 'path',
       id: `sym-${placed.id}-filament`,
       d: `M ${centre.x - r * 0.7} ${centre.y - r * 0.7} L ${centre.x + r * 0.7} ${centre.y + r * 0.7} M ${centre.x + r * 0.7} ${centre.y - r * 0.7} L ${centre.x - r * 0.7} ${centre.y + r * 0.7}`,
-      stroke: brightness > 0.02 ? 'var(--sci-glow, #f59e0b)' : STROKE,
+      stroke: brightness > 0.02 ? 'var(--sci-filament-glow)' : STROKE,
       strokeWidth: 1.5 + brightness,
       fill: 'none',
     },

@@ -43,6 +43,43 @@ describe('every available catalog entry', () => {
     expect(screen.getByRole('button', { name: /Pause|Play/i })).toBeInTheDocument();
   });
 
+  /**
+   * Guards the bug where `SvgSceneRenderer` created an empty `<g>` for every
+   * particle layer and drew nothing inside it — so charge carriers, precipitate
+   * grains and field markers were all invisible. Every simulation test passed
+   * throughout, because they assert against `getScene()` (the scene data, which
+   * was correct) rather than the DOM. Only a check on the rendered output
+   * catches a renderer that silently drops a node type.
+   */
+  it.each([
+    ['P-31', 'charge-flow'],
+    ['P-32', 'charge-flow'],
+    ['P-38', 'field-markers'],
+    ['P-41', 'field-markers'],
+  ])('%s renders the contents of its "%s" particle layer into the DOM', (id, layerId) => {
+    const { container } = render(
+      <MemoryRouter initialEntries={[`/sim/${id}`]}>
+        <App />
+      </MemoryRouter>,
+    );
+    const layer = container.querySelector(`[data-scene-id="${layerId}"]`);
+    expect(layer).toBeTruthy();
+    expect(layer?.childElementCount).toBeGreaterThan(0);
+  });
+
+  it('draws electrons AND conventional current on a circuit page', () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={['/sim/P-31']}>
+        <App />
+      </MemoryRouter>,
+    );
+    const layer = container.querySelector('[data-scene-id="charge-flow"]') as Element;
+    // Electrons are round, conventional current is an arrowhead: the shapes
+    // carry the distinction, not just the colours (tokens.css accessibility rule).
+    expect(layer.querySelectorAll('circle').length).toBeGreaterThan(0);
+    expect(layer.querySelectorAll('polygon').length).toBeGreaterThan(0);
+  });
+
   it.each(AVAILABLE.map((entry) => [entry.id] as const))('%s steps repeatedly without producing NaN geometry', (id) => {
     const entry = getSimEntry(id);
     expect(entry).toBeDefined();

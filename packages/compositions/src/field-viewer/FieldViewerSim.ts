@@ -247,7 +247,7 @@ export class FieldViewerSim extends SimulationEngine<ParamSchema, FieldViewerSta
       const total = lengths[lengths.length - 1] ?? 0;
       for (let s = this.markerPhase; s < total; s += MARKER_SPACING) {
         const p = pointAt(line, lengths, s);
-        if (p) markers.push({ x: p.x, y: p.y, r: 2.4, fill: 'var(--sci-field-line, #6366f1)', opacity: 0.9 });
+        if (p) markers.push({ x: p.x, y: p.y, r: 2.4, fill: 'var(--sci-field-line)', opacity: 0.9 });
       }
     });
     return markers;
@@ -261,7 +261,7 @@ export class FieldViewerSim extends SimulationEngine<ParamSchema, FieldViewerSta
       id: `field-line-${i}`,
       points: points.map((p) => [p.x, p.y] as const),
       fill: 'none',
-      stroke: 'var(--sci-field-line, #6366f1)',
+      stroke: 'var(--sci-field-line)',
       strokeWidth: 1.4,
     }));
 

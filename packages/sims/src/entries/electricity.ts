@@ -31,7 +31,7 @@ export const ELECTRICITY_ENTRIES: Record<string, SimRegistryEntry> = {
         { nodeId: 'meter-a', label: 'Ammeter reads', quantity: 'current' },
         { nodeId: 'probe', label: 'Voltmeter reads', quantity: 'voltage' },
       ],
-      hint: 'The ammeter is in series (it measures the current through the circuit); the voltmeter is in parallel with R2 (it measures the voltage across it).',
+      hint: 'The blue dots are electrons — the particles that actually move in a metal. The red arrowheads are conventional current, which by definition points the other way.',
     },
     explanation: {
       concept: 'An ammeter is always connected in series so the whole current passes through it, and a voltmeter is always connected in parallel across the component whose potential difference you want to measure.',
@@ -39,6 +39,7 @@ export const ELECTRICITY_ENTRIES: Record<string, SimRegistryEntry> = {
         'An ideal ammeter has zero resistance, so inserting it does not change the current it is measuring.',
         'An ideal voltmeter has infinite resistance, so it draws no current and does not load the circuit.',
         'That is why the two meters are connected differently — swapping them would short the circuit or read nothing.',
+        'Watch the two streams move in opposite directions. Electric current was defined as the flow of positive charge long before anyone knew that electrons carry it in a metal, so the electrons drift from the negative terminal round to the positive one — opposite to the conventional current arrow. Both descriptions are correct; only the sign convention differs.',
         'Open the switch and both readings fall to zero: no complete path means no current.',
       ],
       formula: 'V = I R',
@@ -189,6 +190,7 @@ export const ELECTRICITY_ENTRIES: Record<string, SimRegistryEntry> = {
       concept: 'Current flowing through a resistance does work against it, and that energy appears as heat. The rate of heating is proportional to the square of the current.',
       keyPoints: [
         'H = I²Rt: heat produced rises with the square of the current, so small current changes matter a lot.',
+        'The heat comes from the drifting electrons colliding with the atoms of the filament — more current means more collisions per second, and the metal warms up.',
         'Double the supply voltage and the current doubles, so the power becomes four times greater — watch the filament glow jump.',
         'This is the useful effect in a heater, an electric iron and a filament lamp, and the wasteful effect in a transmission line.',
         'The filament of a bulb is made of tungsten precisely because it can reach a high enough temperature to glow without melting.',

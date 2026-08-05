@@ -96,6 +96,16 @@
   --sci-danger: #c62828;
   --sci-success: #2e7d32;
 
+  /* circuits + fields (Ch 11-12). Note the accessibility rule above: these
+     never carry meaning by hue alone — electrons are round and conventional
+     current is an arrowhead, so the shape distinguishes them too. */
+  --sci-circuit-wire: #334155;
+  --sci-conductor: #6b7280;
+  --sci-filament-glow: #f5c518;
+  --sci-field-line: #5b5bd6;
+  --sci-pole-north: #d64545;
+  --sci-pole-south: #2f6fd6;
+
   /* ---- typography ---- */
   --font-sans:
     'Inter', 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;

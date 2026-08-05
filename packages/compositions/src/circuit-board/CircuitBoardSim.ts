@@ -7,18 +7,24 @@ import {
   solveCircuit,
 } from '@sci/engine-physics';
 import { type ParamSchema, type ParticleInstance, type SceneNode, SimulationEngine, group } from '@sci/kernel';
-import type { CircuitBoardConfig, CircuitQuantity } from './config.js';
+import type { CircuitBoardConfig, CircuitQuantity, FlowMode } from './config.js';
 import { cellSymbol, componentSymbol } from './symbols.js';
 
-export const CIRCUIT_STAGE = { viewBoxWidth: 460, viewBoxHeight: 300 };
+export const CIRCUIT_STAGE = { viewBoxWidth: 460, viewBoxHeight: 336 };
 
 const FRAME = { x: 50, y: 40, width: 360, height: 190 };
 const NETWORK_HEIGHT = 120;
 
-/** Charge dots per 100 px of wire, and how fast an amp pushes them. */
+/** Charge carrier spacing along a wire, and how fast an amp pushes them. */
 const DOT_SPACING = 24;
 const PX_PER_SECOND_PER_AMP = 45;
 const MAX_DOT_SPEED = 170;
+
+/** Perpendicular separation of the two streams when both are shown, so they don't overlap. */
+const LANE_OFFSET = 4.5;
+
+/** Baseline for the carrier key under the circuit. */
+const LEGEND_Y = 306;
 
 /** Param key namespaces, kept distinct so a component id can never collide with `emf`. */
 const RESISTANCE_KEY = (componentId: string) => `r:${componentId}`;
@@ -59,6 +65,19 @@ function buildSchema(config: CircuitBoardConfig): ParamSchema {
       kind: 'boolean',
       label: toggle.label,
       default: toggle.default ?? true,
+    };
+  }
+  if (config.showChargeFlow !== false) {
+    schema.flow = {
+      kind: 'select',
+      label: 'Show moving charges',
+      options: [
+        { value: 'both', label: 'Electrons and current' },
+        { value: 'electron', label: 'Electrons only' },
+        { value: 'conventional', label: 'Conventional current only' },
+      ],
+      default: config.defaultFlowMode ?? 'both',
+      description: 'Electrons drift the opposite way to conventional current.',
     };
   }
   return schema;
@@ -220,10 +239,28 @@ export class CircuitBoardSim extends SimulationEngine<ParamSchema, CircuitBoardS
     return `${this.config.title}: ${state.totalCurrentA.toFixed(3)} A through ${state.totalResistanceOhms.toFixed(2)} ohm at ${state.terminalVoltageV.toFixed(2)} V.`;
   }
 
-  /** Charge dots for every wire, positioned from that wire's carrier phase. */
-  private chargeDots(): ParticleInstance[] {
+  /**
+   * The moving charge carriers on every wire.
+   *
+   * Electrons travel **against** the wire's declared direction, because the
+   * layout orients each wire along the conventional current and electrons are
+   * negative — in a metal the electrons are what actually move, and they drift
+   * from the negative terminal round to the positive one, opposite to the
+   * current arrow (NCERT §11.1). Showing both streams passing each other is
+   * the point of the default `both` mode.
+   *
+   * The two are told apart by **shape as well as colour** — round electrons,
+   * arrowhead current — because tokens.css forbids encoding meaning by hue
+   * alone inside a `--sci-*` context.
+   */
+  private chargeCarriers(): ParticleInstance[] {
     if (this.config.showChargeFlow === false) return [];
-    const dots: ParticleInstance[] = [];
+    const mode = (this.params.getAll().flow as FlowMode | undefined) ?? 'both';
+    const showElectrons = mode !== 'conventional';
+    const showCurrent = mode !== 'electron';
+    const lane = mode === 'both' ? LANE_OFFSET : 0;
+
+    const carriers: ParticleInstance[] = [];
     for (const wire of this.allWires()) {
       const dx = wire.to.x - wire.from.x;
       const dy = wire.to.y - wire.from.y;
@@ -231,20 +268,99 @@ export class CircuitBoardSim extends SimulationEngine<ParamSchema, CircuitBoardS
       if (length < 1) continue;
       const ux = dx / length;
       const uy = dy / length;
+      // Perpendicular, to separate the two streams into their own lanes.
+      const px = -uy;
+      const py = ux;
       const moving = this.speedOf(wire.carrierId) > 0.01;
+      // The triangle points "up" (towards -y) unrotated, which is -90 degrees,
+      // so aim it along the wire by rotating to the wire's angle plus 90.
+      const arrowRotation = (Math.atan2(uy, ux) * 180) / Math.PI + 90;
+      // Still-visible-but-dim when nothing flows, so an open circuit reads as
+      // "charges present but stationary" rather than as empty wires.
+      const opacity = moving ? 0.95 : 0.22;
+
       for (let s = this.phase.get(wire.carrierId) ?? 0; s < length; s += DOT_SPACING) {
-        dots.push({
-          x: wire.from.x + ux * s,
-          y: wire.from.y + uy * s,
-          r: 3,
-          fill: 'var(--sci-charge, #2563eb)',
-          // Still-visible-but-dim when nothing is flowing, so an open circuit
-          // reads as "charges present but stationary" rather than empty wires.
-          opacity: moving ? 0.95 : 0.25,
-        });
+        if (showCurrent) {
+          carriers.push({
+            x: wire.from.x + ux * s - px * lane,
+            y: wire.from.y + uy * s - py * lane,
+            r: 4,
+            fill: 'var(--sci-positive-charge)',
+            shape: 'triangle',
+            rotation: arrowRotation,
+            opacity,
+          });
+        }
+        if (showElectrons) {
+          // Measured back from the far end, so advancing phase walks these
+          // the other way along the same wire.
+          const back = length - s;
+          carriers.push({
+            x: wire.from.x + ux * back + px * lane,
+            y: wire.from.y + uy * back + py * lane,
+            r: 3.4,
+            fill: 'var(--sci-negative-charge)',
+            shape: 'circle',
+            opacity,
+          });
+        }
       }
     }
-    return dots;
+    return carriers;
+  }
+
+  /** A key for the two carrier symbols, so a class knows what the dots are. */
+  private legend(): SceneNode[] {
+    if (this.config.showChargeFlow === false) return [];
+    const mode = (this.params.getAll().flow as FlowMode | undefined) ?? 'both';
+    const nodes: SceneNode[] = [];
+    let x = FRAME.x;
+
+    if (mode !== 'conventional') {
+      nodes.push(
+        { type: 'circle', id: 'legend-electron-dot', cx: x + 7, cy: LEGEND_Y - 4, r: 7, fill: 'var(--sci-negative-charge)' },
+        { type: 'text', id: 'legend-electron-sign', x: x + 7, y: LEGEND_Y, text: '−', fontSize: 12, fontWeight: 700, fill: '#ffffff', textAnchor: 'middle' },
+        {
+          type: 'text',
+          id: 'legend-electron-label',
+          x: x + 20,
+          y: LEGEND_Y,
+          text: 'electrons (what actually moves)',
+          fontSize: 11.5,
+          fill: 'var(--text-secondary)',
+          textAnchor: 'start',
+        },
+      );
+      x += 210;
+    }
+
+    if (mode !== 'electron') {
+      nodes.push(
+        {
+          type: 'polygon',
+          id: 'legend-current-arrow',
+          points: [
+            [x + 8, LEGEND_Y - 11],
+            [x + 14, LEGEND_Y - 1],
+            [x + 2, LEGEND_Y - 1],
+          ],
+          fill: 'var(--sci-positive-charge)',
+          transform: `rotate(90 ${x + 8} ${LEGEND_Y - 5})`,
+        },
+        {
+          type: 'text',
+          id: 'legend-current-label',
+          x: x + 22,
+          y: LEGEND_Y,
+          text: 'conventional current',
+          fontSize: 11.5,
+          fill: 'var(--text-secondary)',
+          textAnchor: 'start',
+        },
+      );
+    }
+
+    return nodes;
   }
 
   getScene(_alpha: number): readonly SceneNode[] {
@@ -255,7 +371,7 @@ export class CircuitBoardSim extends SimulationEngine<ParamSchema, CircuitBoardS
       y1: wire.from.y,
       x2: wire.to.x,
       y2: wire.to.y,
-      stroke: 'var(--sci-circuit-wire, #334155)',
+      stroke: 'var(--sci-circuit-wire)',
       strokeWidth: 2,
     }));
 
@@ -273,10 +389,11 @@ export class CircuitBoardSim extends SimulationEngine<ParamSchema, CircuitBoardS
         type: 'particle-layer',
         id: 'charge-flow',
         renderHint: 'svg',
-        particles: this.chargeDots(),
+        particles: this.chargeCarriers(),
       },
       group('circuit-symbols', symbols),
       group('circuit-cell', cellSymbol(this.layout.cellCentre, this.params.getAll().emf as number)),
+      group('circuit-legend', this.legend()),
     ];
   }
 }

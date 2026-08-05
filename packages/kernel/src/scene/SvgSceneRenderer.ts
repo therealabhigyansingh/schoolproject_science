@@ -1,4 +1,4 @@
-import type { SceneNode, Transform } from './types.js';
+import type { ParticleInstance, ParticleLayerNode, SceneNode, Transform } from './types.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -90,8 +90,50 @@ export class SvgSceneRenderer {
 
       if (node.type === 'group') {
         this.reconcileChildren(el, node.id, node.children, visited);
+      } else if (node.type === 'particle-layer' && node.renderHint !== 'canvas') {
+        this.reconcileParticles(el, node, visited);
       }
     }
+  }
+
+  /**
+   * Draws a `particle-layer` whose `renderHint` is `'svg'` as real SVG
+   * children of the layer's `<g>`. (`'canvas'` layers are skipped here and
+   * picked up by `CanvasSceneRenderer` on the overlay instead.)
+   *
+   * Children are keyed by index within the layer rather than by identity.
+   * Particles are interchangeable — one settling grain of precipitate is not
+   * distinguishable from another — so index keying reuses the same elements
+   * frame to frame and only touches the DOM at the tail when the count
+   * changes. Identity keying would churn every element on every frame for no
+   * visible difference.
+   */
+  private reconcileParticles(parentEl: Element, layer: ParticleLayerNode, visited: Set<string>): void {
+    layer.particles.forEach((particle, index) => {
+      const id = `${layer.id}#${index}`;
+      visited.add(id);
+      this.parents.set(id, layer.id);
+
+      const shape = particle.shape ?? 'circle';
+      const tag = shape === 'circle' ? 'circle' : shape === 'square' ? 'rect' : 'polygon';
+
+      let el = this.elements.get(id);
+      if (el && el.tagName !== tag) {
+        // A layer changed the shape it emits at this slot; the old element
+        // cannot be re-used as a different tag.
+        el.remove();
+        this.elements.delete(id);
+        el = undefined;
+      }
+      if (!el) {
+        el = document.createElementNS(SVG_NS, tag);
+        el.setAttribute('data-scene-id', id);
+        this.elements.set(id, el);
+      }
+
+      applyParticleAttributes(el, particle, shape);
+      if (el.parentElement !== parentEl) parentEl.appendChild(el);
+    });
   }
 
   private getOrCreateElement(node: SceneNode): SVGElement {
@@ -208,4 +250,34 @@ export class SvgSceneRenderer {
 function setOptional(el: SVGElement, attr: string, value: string | number | undefined): void {
   if (value === undefined) el.removeAttribute(attr);
   else el.setAttribute(attr, String(value));
+}
+
+function applyParticleAttributes(el: SVGElement, p: ParticleInstance, shape: NonNullable<ParticleInstance['shape']>): void {
+  el.setAttribute('fill', p.fill);
+  setOptional(el, 'opacity', p.opacity);
+
+  if (shape === 'circle') {
+    el.setAttribute('cx', String(p.x));
+    el.setAttribute('cy', String(p.y));
+    el.setAttribute('r', String(p.r));
+    setOptional(el, 'transform', p.rotation ? `rotate(${p.rotation} ${p.x} ${p.y})` : undefined);
+    return;
+  }
+
+  if (shape === 'square') {
+    el.setAttribute('x', String(p.x - p.r));
+    el.setAttribute('y', String(p.y - p.r));
+    el.setAttribute('width', String(p.r * 2));
+    el.setAttribute('height', String(p.r * 2));
+  } else {
+    // Triangle pointing "up" before rotation, matching CanvasSceneRenderer so
+    // a layer looks the same whichever backend draws it.
+    const points: readonly (readonly [number, number])[] = [
+      [p.x, p.y - p.r],
+      [p.x + p.r * 0.866, p.y + p.r * 0.5],
+      [p.x - p.r * 0.866, p.y + p.r * 0.5],
+    ];
+    el.setAttribute('points', pointsToString(points));
+  }
+  setOptional(el, 'transform', p.rotation ? `rotate(${p.rotation} ${p.x} ${p.y})` : undefined);
 }
