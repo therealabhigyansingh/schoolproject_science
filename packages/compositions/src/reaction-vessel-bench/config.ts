@@ -28,4 +28,12 @@ export interface ReactionVesselBenchConfig {
   /** One entry per reagent slider, in any order — matched to reactants by `substanceId`. */
   readonly reagents: readonly ReagentConfig[];
   readonly actionLabel?: string;
+  /**
+   * How long the reaction takes to run to completion once mixed, in seconds.
+   * The reaction advances a slice of its extent per frame over this window, so
+   * colour, turbidity and temperature all sweep continuously rather than
+   * snapping — a slow reaction reads better on a smart board than an instant
+   * one. Raise it for a dramatic colour change, lower it for a brisk one.
+   */
+  readonly reactionDurationS?: number;
 }

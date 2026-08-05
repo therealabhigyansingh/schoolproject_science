@@ -72,11 +72,129 @@ describe('Vessel.react — C-09 double displacement (Na2SO4 + BaCl2 -> BaSO4 + N
   });
 });
 
+describe('Vessel.react — advancing in slices (how the animated bench runs a reaction)', () => {
+  const reaction = REACTIONS.doubleDisplacementBariumSulfate as (typeof REACTIONS)[string];
+  const exothermic = REACTIONS.neutralisationHclNaoh as (typeof REACTIONS)[string];
+
+  function charged(r: typeof reaction, amounts: [string, number][]): Vessel {
+    const vessel = new Vessel();
+    for (const [id, mol] of amounts) vessel.add(id, mol);
+    return vessel;
+  }
+
+  it('reaches the same composition whether reacted in one shot or in 180 slices', () => {
+    const amounts: [string, number][] = [
+      ['sodiumSulfate', 1.4],
+      ['bariumChloride', 0.9],
+    ];
+    const oneShot = charged(reaction, amounts);
+    oneShot.react(reaction);
+
+    const sliced = charged(reaction, amounts);
+    const target = sliced.maxExtentOf(reaction);
+    for (let i = 0; i < 180; i++) sliced.react(reaction, target / 180);
+    sliced.react(reaction); // final unbounded step mops up floating-point residue
+
+    expect(sliced.amountOf('bariumSulfate')).toBeCloseTo(oneShot.amountOf('bariumSulfate'));
+    expect(sliced.amountOf('sodiumChloride')).toBeCloseTo(oneShot.amountOf('sodiumChloride'));
+    expect(sliced.amountOf('sodiumSulfate')).toBeCloseTo(oneShot.amountOf('sodiumSulfate'));
+    expect(sliced.reactedExtentMol).toBeCloseTo(oneShot.reactedExtentMol);
+  });
+
+  it('reaches the same temperature sliced as in one shot, above and below the 1 mol clamp', () => {
+    for (const mol of [0.4, 1, 2.5]) {
+      const oneShot = charged(exothermic, [
+        ['hydrochloricAcid', mol],
+        ['sodiumHydroxide', mol],
+      ]);
+      oneShot.react(exothermic);
+
+      const sliced = charged(exothermic, [
+        ['hydrochloricAcid', mol],
+        ['sodiumHydroxide', mol],
+      ]);
+      const target = sliced.maxExtentOf(exothermic);
+      for (let i = 0; i < 90; i++) sliced.react(exothermic, target / 90);
+      sliced.react(exothermic);
+
+      expect(sliced.temperatureC).toBeCloseTo(oneShot.temperatureC);
+    }
+  });
+
+  it('turbidity climbs monotonically as the reaction is advanced', () => {
+    const vessel = charged(reaction, [
+      ['sodiumSulfate', 1],
+      ['bariumChloride', 1],
+    ]);
+    const target = vessel.maxExtentOf(reaction);
+    let previous = vessel.appearance().turbidity;
+    for (let i = 0; i < 20; i++) {
+      vessel.react(reaction, target / 20);
+      const now = vessel.appearance().turbidity;
+      expect(now).toBeGreaterThanOrEqual(previous);
+      previous = now;
+    }
+    expect(previous).toBeGreaterThan(0);
+  });
+
+  it('reports the limiting reagent without consuming anything', () => {
+    const vessel = charged(reaction, [
+      ['sodiumSulfate', 1],
+      ['bariumChloride', 0.25],
+    ]);
+    expect(vessel.limitingReagentOf(reaction)).toBe('bariumChloride');
+    expect(vessel.maxExtentOf(reaction)).toBeCloseTo(0.25);
+    expect(vessel.amountOf('bariumChloride')).toBeCloseTo(0.25); // untouched
+  });
+});
+
 describe('Vessel.appearance', () => {
   it('defaults to a neutral clear appearance when empty', () => {
     const vessel = new Vessel();
     const appearance = vessel.appearance();
     expect(appearance.turbidity).toBe(0);
     expect(appearance.totalMol).toBe(0);
+    expect(appearance.precipitateColorHex).toBe('#ffffff');
+  });
+
+  it('sweeps the dissolved colour from reactant to product as a displacement proceeds', () => {
+    const displacement = REACTIONS.displacementCopperByIron as (typeof REACTIONS)[string];
+    const vessel = new Vessel();
+    vessel.add('iron', 1);
+    vessel.add('copperSulfate', 1);
+
+    const start = vessel.appearance().fillColorHex;
+    vessel.react(displacement, 0.5);
+    const middle = vessel.appearance().fillColorHex;
+    vessel.react(displacement);
+    const end = vessel.appearance().fillColorHex;
+
+    // Blue CuSO4 -> pale green FeSO4, via an intermediate that is neither.
+    expect(middle).not.toBe(start);
+    expect(middle).not.toBe(end);
+    expect(end).not.toBe(start);
+  });
+
+  it('takes the suspended-cloud colour from the insoluble products themselves', () => {
+    const displacement = REACTIONS.displacementCopperByIron as (typeof REACTIONS)[string];
+    const vessel = new Vessel();
+    vessel.add('iron', 1);
+    vessel.add('copperSulfate', 1);
+    vessel.react(displacement);
+    // Copper is reddish-brown, so the cloud must not be reported as white.
+    expect(vessel.appearance().precipitateColorHex).not.toBe('#ffffff');
+  });
+
+  it('does not treat a solid you added yourself as suspended precipitate', () => {
+    const displacement = REACTIONS.displacementCopperByIron as (typeof REACTIONS)[string];
+    const vessel = new Vessel();
+    vessel.add('iron', 1); // filings dropped in, not precipitated out
+    vessel.add('copperSulfate', 1);
+    expect(vessel.precipitateMol()).toBe(0);
+    expect(vessel.appearance().turbidity).toBe(0);
+
+    vessel.react(displacement, 0.5);
+    // Now copper HAS precipitated, so the liquid genuinely clouds.
+    expect(vessel.appearance().turbidity).toBeGreaterThan(0);
   });
 });

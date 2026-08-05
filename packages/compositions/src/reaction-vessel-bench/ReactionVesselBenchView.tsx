@@ -1,4 +1,4 @@
-import { SceneStage, type SceneStageHandle, useSimulationLoop } from '@sci/kernel/react';
+import { SceneStage, type SceneStageHandle, useLiveReadouts, useSimulationLoop } from '@sci/kernel/react';
 import { Button, Panel, ParamControls, PlaybackControls, Readout } from '@sci/ui';
 import { useMemo, useRef, useSyncExternalStore } from 'react';
 import type { ReactionVesselBenchConfig } from './config.js';
@@ -19,6 +19,10 @@ export function ReactionVesselBenchView({ config }: ReactionVesselBenchViewProps
   const sim = useMemo(() => new ReactionVesselBenchSim(config), [config]);
   const stageRef = useRef<SceneStageHandle | null>(null);
   const controls = useSimulationLoop(sim, stageRef, { autoplay: true });
+
+  // The reaction animates over several seconds; without this the readouts and
+  // the caption below would sit frozen at their mix-time values.
+  useLiveReadouts();
 
   useSyncExternalStore(
     (onChange) => sim.params.subscribe(onChange),
@@ -53,6 +57,7 @@ export function ReactionVesselBenchView({ config }: ReactionVesselBenchViewProps
         </Panel>
         <Panel title="Readouts">
           <Readout label="Temperature" value={sim.probes.getFormatted('temperature') ?? '25.0'} unit="°C" />
+          <Readout label="Reaction progress" value={sim.probes.getFormatted('reactionProgress') ?? '0'} unit="%" />
           <Readout label="Limiting reagent" value={sim.probes.getFormatted('limitingReagent') ?? 'Not yet mixed'} />
         </Panel>
       </div>

@@ -150,6 +150,9 @@ export const SIM_REGISTRY: Record<string, SimRegistryEntry> = {
       title: 'Displacement — Iron and Copper Sulphate',
       reactionId: 'displacementCopperByIron',
       vesselKind: 'test-tube',
+      // The slowest of the three: the blue-to-green sweep IS the lesson here,
+      // so give the class time to watch it happen.
+      reactionDurationS: 6,
       reagents: [
         { substanceId: 'iron', label: 'Iron filings', min: 0.2, max: 2, default: 1, unit: 'mol' },
         { substanceId: 'copperSulfate', label: 'Copper sulfate solution', min: 0.2, max: 2, default: 0.8, unit: 'mol' },
@@ -176,6 +179,9 @@ export const SIM_REGISTRY: Record<string, SimRegistryEntry> = {
       title: 'Double Displacement — Barium Sulphate Precipitate',
       reactionId: 'doubleDisplacementBariumSulfate',
       vesselKind: 'beaker',
+      // Precipitate grains keep settling after the reaction finishes, so the
+      // formation itself can be brisk without the demo feeling abrupt.
+      reactionDurationS: 3.5,
       reagents: [
         { substanceId: 'sodiumSulfate', label: 'Sodium sulfate (Na₂SO₄)', min: 0.2, max: 2, default: 1, unit: 'mol' },
         { substanceId: 'bariumChloride', label: 'Barium chloride (BaCl₂)', min: 0.2, max: 2, default: 0.6, unit: 'mol' },
@@ -201,6 +207,9 @@ export const SIM_REGISTRY: Record<string, SimRegistryEntry> = {
       title: 'Neutralisation — Acid + Base',
       reactionId: 'neutralisationHclNaoh',
       vesselKind: 'beaker',
+      // Nothing changes colour here — the temperature readout climbing is the
+      // whole demonstration, so it needs to be slow enough to read as it moves.
+      reactionDurationS: 5,
       reagents: [
         { substanceId: 'hydrochloricAcid', label: 'Hydrochloric acid (HCl)', min: 0.2, max: 2, default: 1, unit: 'mol' },
         { substanceId: 'sodiumHydroxide', label: 'Sodium hydroxide (NaOH)', min: 0.2, max: 2, default: 1, unit: 'mol' },

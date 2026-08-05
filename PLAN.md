@@ -135,6 +135,7 @@ gap — fix the template, don't special-case the simulation.
 | UI | React 19 + Vite | Ecosystem, and React is kept *out* of the simulation loop |
 | Rendering | SVG primary, Canvas 2D for particle layers | SVG for resolution independence and per-part control; Canvas only where node count breaks it |
 | Simulation state | Plain TS classes, **outside React** | React re-render per frame is the #1 way this gets slow, and it was already built this way in Phase 0 — keep it, it isn't extra cost |
+| Live readouts | `useLiveReadouts()` re-renders panels at 10 Hz | Keeping React out of the 60 Hz loop also froze every probe readout and state caption until an unrelated re-render. One low-rate ticker is the seam: numbers changing faster than ~10 Hz are unreadable anyway, and the per-frame work stays outside React |
 | Styling | Hand-written CSS per component, against the `tokens.css` custom-property system | See Phase 0 §3.1 note (unchanged) |
 | Monorepo | pnpm workspaces | Enforces engine boundaries via package deps; already set up |
 | Testing | Vitest (determinism + a handful of physics/chemistry property tests), jsdom render-smoke per showcase sim | Keep what's cheap (§9); drop what isn't (no Playwright visual regression, no device lab) |
@@ -275,6 +276,35 @@ reagent). **Every new reaction is a `ReactionRegistry` entry plus one config obj
 new rendering code. This one template, once built, is the single highest-leverage piece of
 work in the whole MVP: it directly unlocks the ~38-entry Cluster D (Ch 1–3 wet-lab
 reactions) as data.
+
+**Reactions are animated, not instantaneous** (deviation from the original design, adopted
+after review — a reaction that completes in one frame reads as a glitch on a smart board,
+not as chemistry). `mix()` only *starts* the reaction; each step advances the vessel by a
+slice of the extent the limiting reagent allows, over `reactionDurationS` (default 3 s,
+per-entry override). Deliberately implemented in the chemistry, not as a view-layer colour
+tween: because every visual is already derived from the vessel's live composition, a gradual
+composition change produces a gradual colour change, a gradual clouding *and* a gradual
+temperature rise for free — no per-reaction animation code, and nothing to author beyond the
+reaction data. Precipitate grains likewise appear in proportion to product formed so far
+rather than all at once, and gas bubbles emit continuously while the reaction runs.
+
+Three supporting invariants this required:
+
+- `Vessel.react()` is now **path-independent**: reacting in N slices lands on exactly the
+  same composition *and temperature* as reacting in one shot (the `tempDelta` clamp is
+  applied to cumulative extent, not per call). Covered by tests either side of the 1 mol
+  clamp.
+- Turbidity counts only insoluble substances the vessel's own reactions **produced**. A
+  solid you added yourself (iron filings, a zinc strip) is a lump in the vessel, not a
+  suspended cloud; counting it fogged the liquid grey from frame one and hid the colour
+  change that is usually the point of the demo.
+- The suspended cloud is drawn in the precipitate's own mixed colour rather than a hardcoded
+  white — a copper deposit does not cloud a solution the way barium sulfate does.
+
+Known limitation, not addressed: `Vessel` mixes dissolved colours by *ratio*, so reagent
+amount alone does not deepen a single reagent's colour. Modelling concentration properly
+needs a solvent volume the vessel does not track, and diluting everything against water
+risks washing out exactly the colours a classroom needs to see.
 
 ### 6.3 Circuit board template
 

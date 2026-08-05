@@ -8,9 +8,24 @@ import { floorY, innerBounds, liquidFillPath, liquidSurfaceY, vesselCentreX, ves
 
 const FILL_FRACTION = 0.55;
 
+/**
+ * Default seconds for a mixed reaction to run to completion. Long enough to
+ * watch a colour sweep from the back of a classroom, short enough that a
+ * teacher isn't standing there waiting for it. Per-entry override:
+ * `ReactionVesselBenchConfig.reactionDurationS`.
+ */
+const DEFAULT_REACTION_DURATION_S = 3;
+
+/** Bubbles emitted per second, per mol of total reaction extent. */
+const GAS_BUBBLES_PER_MOL_SECOND = 16;
+
 export interface VesselBenchState {
   readonly mixed: boolean;
+  /** Extent reacted so far — grows from 0 to `targetExtentMol` while reacting. */
   readonly extentMol: number;
+  /** 0 while unmixed, sweeping to 1 as the reaction completes. */
+  readonly reactionProgress: number;
+  readonly reacting: boolean;
   readonly limitingReagentId: string | null;
   readonly temperatureC: number;
 }
@@ -37,26 +52,59 @@ function buildSchema(config: ReactionVesselBenchConfig): ParamSchema {
   return schema;
 }
 
+/** How many precipitate grains a fully-reacted extent is worth. */
+function precipitateGrainCount(extentMol: number): number {
+  if (extentMol <= 0) return 0;
+  return Math.max(6, Math.min(90, Math.round(extentMol * 45)));
+}
+
 /**
  * Reaction / vessel bench template (PLAN.md §6.2): one simulation engine
  * covering any reaction in `ReactionRegistry`. A catalog entry is this
  * class plus a `ReactionVesselBenchConfig` naming the reaction and which
- * reagent sliders to expose — see `packages/sims/src/c09-double-displacement`
- * for the config that reproduces the original Phase 0 pilot.
+ * reagent sliders to expose — see `packages/sims/src/registry.ts`.
+ *
+ * The reaction is *animated*, not instantaneous: `mix()` only starts it, and
+ * each step advances the vessel by a slice of the total extent the limiting
+ * reagent allows. Everything visible is derived from the vessel's live
+ * composition, so a gradual composition change automatically produces a
+ * gradual colour change, a gradual clouding, and a gradual temperature rise —
+ * no per-reaction tween code, and nothing to author beyond the reaction data
+ * itself. Before mixing, the vessel already holds the reagents at their slider
+ * amounts, so the liquid starts at the reagents' own colour and the reaction
+ * sweeps away from it, rather than jumping into it from an empty-vessel
+ * default. (Note that `Vessel` mixes dissolved colours by *ratio*, so amount
+ * alone does not deepen a single reagent's colour — modelling concentration
+ * would need a solvent volume the vessel does not currently track.)
  */
 export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, VesselBenchState> {
   readonly config: ReactionVesselBenchConfig;
   private readonly reaction: Reaction;
+  private readonly durationS: number;
   private vessel = new Vessel();
-  private readonly particles: ParticleSystem;
-  private lastExtentMol = 0;
+  /** Rebuilt on reset rather than cleared: it captures `this.rng`, which `reset()` replaces. */
+  private particles: ParticleSystem;
+
   private mixed = false;
+  private reacting = false;
+  private elapsedS = 0;
+  private targetExtentMol = 0;
+  private limitingReagentId: string | null = null;
+
+  /** Grains already spawned per precipitating substance, so we top up rather than re-spawn. */
+  private readonly precipitateSpawned = new Map<string, number>();
+  /** Fractional carry so a sub-one-bubble-per-frame emission rate still emits. */
+  private gasCarry = 0;
+  /** Reagent amounts the pre-mix vessel was last built from. */
+  private premixSignature = '';
 
   constructor(config: ReactionVesselBenchConfig, seed: number | string = config.id) {
     super({ schema: buildSchema(config), seed });
     this.config = config;
     this.reaction = requireReaction(config.reactionId);
+    this.durationS = Math.max(1 / 60, config.reactionDurationS ?? DEFAULT_REACTION_DURATION_S);
     this.particles = new ParticleSystem(this.rng);
+    this.syncPremixVessel();
 
     this.probes.register({
       id: 'temperature',
@@ -71,33 +119,78 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
       format: (id: string | null) => (id ? (SUBSTANCES[id]?.name ?? id) : 'Not yet mixed'),
       read: (state) => state.limitingReagentId,
     });
+    this.probes.register({
+      id: 'reactionProgress',
+      label: 'Reaction progress',
+      unit: '%',
+      format: (v: number) => (v * 100).toFixed(0),
+      read: (state) => state.reactionProgress,
+    });
   }
 
-  /** Discrete user action: pour the current reagent amounts together and react them. */
+  /**
+   * Discrete user action: pour the current reagent amounts together and start
+   * the reaction. It then runs over `durationS` as the sim steps — this call
+   * does not itself produce any products.
+   */
   mix(): void {
-    this.vessel = new Vessel();
+    this.rebuildVesselFromParams();
+    this.targetExtentMol = this.vessel.maxExtentOf(this.reaction);
+    this.limitingReagentId = this.vessel.limitingReagentOf(this.reaction);
+    this.mixed = true;
+    this.reacting = this.targetExtentMol > 0;
+    this.elapsedS = 0;
+    this.gasCarry = 0;
+    this.particles.clear();
+    this.precipitateSpawned.clear();
+  }
+
+  /** Rebuilds the vessel contents from the reagent sliders, discarding any prior reaction. */
+  private rebuildVesselFromParams(): void {
     const values = this.params.getAll();
+    this.vessel = new Vessel();
     for (const reagent of this.config.reagents) {
       this.vessel.add(reagent.substanceId, values[reagent.substanceId] as number);
     }
-
-    const { extentMol } = this.vessel.react(this.reaction);
-    this.lastExtentMol = extentMol;
-    this.mixed = true;
-    this.particles.clear();
-
-    for (const effect of this.reaction.effects ?? []) {
-      if (effect.type === 'precipitate') this.spawnPrecipitate(effect.substanceId, extentMol);
-      if (effect.type === 'gasEvolved') this.spawnGasBubbles(effect.substanceId, extentMol);
-    }
+    this.premixSignature = this.reagentSignature();
   }
 
-  private spawnPrecipitate(substanceId: string, extentMol: number): void {
+  private reagentSignature(): string {
+    const values = this.params.getAll();
+    return this.config.reagents.map((r) => `${r.substanceId}:${values[r.substanceId] as number}`).join('|');
+  }
+
+  /**
+   * Keeps the un-mixed vessel showing whatever the sliders currently say, so
+   * the liquid colour responds live to reagent amounts before anything has
+   * reacted. Cheap no-op unless a slider actually moved.
+   */
+  private syncPremixVessel(): void {
+    if (this.reagentSignature() === this.premixSignature) return;
+    this.rebuildVesselFromParams();
+  }
+
+  private get progress(): number {
+    if (!this.mixed) return 0;
+    if (this.targetExtentMol <= 0) return 1;
+    return Math.min(1, this.vessel.reactedExtentMol / this.targetExtentMol);
+  }
+
+  /**
+   * Tops the precipitate cloud up to the grain count the extent reacted so far
+   * justifies — so grains appear steadily as product forms instead of all
+   * landing in the vessel the instant the button is pressed.
+   */
+  private syncPrecipitate(substanceId: string): void {
+    const total = precipitateGrainCount(this.targetExtentMol);
+    const wanted = Math.round(total * this.progress);
+    let spawned = this.precipitateSpawned.get(substanceId) ?? 0;
+    if (spawned >= wanted) return;
+
     const colour = labToHex(SUBSTANCES[substanceId]?.labColor ?? { l: 90, a: 0, b: 0 });
     const bounds = innerBounds(this.config.vesselKind);
     const surfaceY = liquidSurfaceY(this.config.vesselKind, FILL_FRACTION);
-    const count = Math.max(6, Math.min(90, Math.round(extentMol * 45)));
-    for (let i = 0; i < count; i++) {
+    while (spawned < wanted) {
       this.particles.spawn({
         x: this.rng.range(bounds.minX, bounds.maxX),
         y: surfaceY + this.rng.range(0, 6),
@@ -106,15 +199,20 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
         fill: colour,
         opacity: 0.92,
       });
+      spawned++;
     }
+    this.precipitateSpawned.set(substanceId, spawned);
   }
 
-  private spawnGasBubbles(substanceId: string, extentMol: number): void {
+  /** Emits bubbles continuously while the reaction runs, then stops. */
+  private emitGas(substanceId: string, dt: number): void {
+    this.gasCarry += this.targetExtentMol * GAS_BUBBLES_PER_MOL_SECOND * dt;
+    if (this.gasCarry < 1) return;
+
     const colour = labToHex(SUBSTANCES[substanceId]?.labColor ?? { l: 96, a: 0, b: 0 });
     const bounds = innerBounds(this.config.vesselKind);
     const floor = floorY(this.config.vesselKind);
-    const count = Math.max(4, Math.min(40, Math.round(extentMol * 20)));
-    for (let i = 0; i < count; i++) {
+    while (this.gasCarry >= 1) {
       this.particles.spawn({
         x: this.rng.range(bounds.minX, bounds.maxX),
         y: floor - this.rng.range(0, 20),
@@ -125,10 +223,30 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
         opacity: 0.75,
         lifetime: this.rng.range(0.8, 1.6),
       });
+      this.gasCarry -= 1;
     }
   }
 
   protected onStep(dt: number): void {
+    if (!this.mixed) {
+      this.syncPremixVessel();
+    } else if (this.reacting) {
+      this.elapsedS += dt;
+      if (this.elapsedS >= this.durationS) {
+        // Consume whatever is left in one final unbounded step: accumulated
+        // floating-point residue must not leave a reaction stuck at 99.9%.
+        this.vessel.react(this.reaction);
+        this.reacting = false;
+      } else {
+        this.vessel.react(this.reaction, this.targetExtentMol * (dt / this.durationS));
+      }
+
+      for (const effect of this.reaction.effects ?? []) {
+        if (effect.type === 'precipitate') this.syncPrecipitate(effect.substanceId);
+        if (effect.type === 'gasEvolved') this.emitGas(effect.substanceId, dt);
+      }
+    }
+
     const bounds = innerBounds(this.config.vesselKind);
     const surfaceY = liquidSurfaceY(this.config.vesselKind, FILL_FRACTION);
     const floor = floorY(this.config.vesselKind);
@@ -143,37 +261,48 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
   }
 
   protected getState(): VesselBenchState {
-    const limitingReagentId = this.mixed
-      ? this.config.reagents.reduce<{ id: string; ratio: number } | null>((min, reagent) => {
-          const species = this.reaction.reactants.find((r) => r.substanceId === reagent.substanceId);
-          if (!species) return min;
-          const values = this.params.getAll();
-          const ratio = (values[reagent.substanceId] as number) / species.coefficient;
-          return !min || ratio < min.ratio ? { id: reagent.substanceId, ratio } : min;
-        }, null)?.id ?? null
-      : null;
-
     return {
       mixed: this.mixed,
-      extentMol: this.lastExtentMol,
-      limitingReagentId,
+      extentMol: this.vessel.reactedExtentMol,
+      reactionProgress: this.progress,
+      reacting: this.reacting,
+      limitingReagentId: this.limitingReagentId,
       temperatureC: this.vessel.temperatureC,
     };
   }
 
   override reset(seed?: number | string): void {
     super.reset(seed);
-    this.vessel = new Vessel();
-    this.particles.clear();
-    this.lastExtentMol = 0;
+    // Re-created, not cleared: super.reset() swaps in a freshly seeded rng and
+    // the particle system holds a reference to the one it was built with.
+    this.particles = new ParticleSystem(this.rng);
+    this.precipitateSpawned.clear();
     this.mixed = false;
+    this.reacting = false;
+    this.elapsedS = 0;
+    this.targetExtentMol = 0;
+    this.gasCarry = 0;
+    this.limitingReagentId = null;
+    this.premixSignature = '';
+    this.syncPremixVessel();
   }
 
   override describeState(): string {
     const state = this.getState();
     if (!state.mixed) return `${this.reaction.name} — reagents not yet mixed.`;
     const limiting = state.limitingReagentId ? (SUBSTANCES[state.limitingReagentId]?.name ?? state.limitingReagentId) : 'neither reagent';
-    return `Mixed: ${this.reaction.name}, limited by ${limiting}.`;
+    if (state.reacting) return `Reacting: ${this.reaction.name}, ${(state.reactionProgress * 100).toFixed(0)}% complete.`;
+    return `Reaction complete: ${this.reaction.name}, limited by ${limiting}.`;
+  }
+
+  /** Caption for the on-diagram label, chosen from the reaction's declared effects. */
+  private effectLabel(reacting: boolean): string {
+    const effects = this.reaction.effects ?? [];
+    if (effects.some((e) => e.type === 'precipitate')) return reacting ? 'Precipitate forming' : 'Precipitate settled';
+    if (effects.some((e) => e.type === 'gasEvolved')) return reacting ? 'Gas evolving' : 'Gas evolved';
+    if (effects.some((e) => e.type === 'colourChange')) return reacting ? 'Colour changing' : 'Colour change complete';
+    if (effects.some((e) => e.type === 'tempDelta')) return reacting ? 'Temperature rising' : 'Reaction complete';
+    return reacting ? 'Reacting' : 'Reaction complete';
   }
 
   getScene(_alpha: number): readonly SceneNode[] {
@@ -185,10 +314,6 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
       liquidSurface: { position: surfaceAnchor },
     });
 
-    const hasPrecipitateEffect = (this.reaction.effects ?? []).some((e) => e.type === 'precipitate');
-    const hasGasEffect = (this.reaction.effects ?? []).some((e) => e.type === 'gasEvolved');
-    const labelText = hasPrecipitateEffect ? 'Precipitate settling' : hasGasEffect ? 'Gas evolving' : 'Reaction complete';
-
     const annotations = this.mixed
       ? buildAnnotationScene(
           {
@@ -196,7 +321,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
               {
                 id: 'label-reaction-effect',
                 anchor: { anchor: 'liquidSurface' },
-                text: labelText,
+                text: this.effectLabel(this.reacting),
                 variant: 'pill',
                 offset: { x: 60, y: -70 },
               },
@@ -209,7 +334,15 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     return [
       group('vessel', [
         { type: 'path', id: 'vessel-liquid', d: liquidFillPath(kind, FILL_FRACTION), fill: appearance.fillColorHex },
-        { type: 'path', id: 'vessel-turbidity', d: liquidFillPath(kind, FILL_FRACTION), fill: '#ffffff', opacity: appearance.turbidity * 0.55 },
+        {
+          type: 'path',
+          id: 'vessel-turbidity',
+          d: liquidFillPath(kind, FILL_FRACTION),
+          // The suspended solid's own colour, not a hardcoded white — a copper
+          // deposit clouds a solution differently from barium sulfate.
+          fill: appearance.precipitateColorHex,
+          opacity: appearance.turbidity * 0.55,
+        },
         { type: 'path', id: 'vessel-outline', d: vesselOutlinePath(kind), stroke: 'var(--border-strong)', strokeWidth: 2.5, fill: 'none', strokeLinecap: 'round' },
       ]),
       {

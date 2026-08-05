@@ -2,12 +2,30 @@ import { describe, expect, it } from 'vitest';
 import { ReactionVesselBenchSim } from './ReactionVesselBenchSim.js';
 import type { ReactionVesselBenchConfig } from './config.js';
 
+const DT = 1 / 60;
+
+function run(sim: ReactionVesselBenchSim, seconds: number): void {
+  const steps = Math.round(seconds / DT);
+  for (let i = 0; i < steps; i++) sim.step(DT);
+}
+
+function particleCount(sim: ReactionVesselBenchSim): number {
+  const layer = sim.getScene(0).find((n) => n.id === 'reaction-particles') as { particles: readonly unknown[] };
+  return layer.particles.length;
+}
+
+function liquidColour(sim: ReactionVesselBenchSim): string {
+  const vessel = sim.getScene(0).find((n) => n.id === 'vessel') as { children: readonly { id: string; fill?: string }[] };
+  return vessel.children.find((c) => c.id === 'vessel-liquid')?.fill ?? '';
+}
+
 describe('ReactionVesselBenchSim: double displacement (reproduces the C-09 pilot as config)', () => {
   const config: ReactionVesselBenchConfig = {
     id: 'test-double-displacement',
     title: 'Double displacement',
     reactionId: 'doubleDisplacementBariumSulfate',
     vesselKind: 'beaker',
+    reactionDurationS: 2,
     reagents: [
       { substanceId: 'sodiumSulfate', label: 'Sodium sulfate', min: 0.2, max: 2, default: 1 },
       { substanceId: 'bariumChloride', label: 'Barium chloride', min: 0.2, max: 2, default: 0.6 },
@@ -17,16 +35,75 @@ describe('ReactionVesselBenchSim: double displacement (reproduces the C-09 pilot
   it('mixing produces a precipitate limited by the smaller reagent amount', () => {
     const sim = new ReactionVesselBenchSim(config);
     sim.mix();
-    sim.step(1 / 60);
+    sim.step(DT);
     expect(sim.probes.getLatest<string | null>('limitingReagent')).toBe('bariumChloride');
   });
 
-  it('spawns settling precipitate particles after mixing', () => {
+  it('reports the limiting reagent from the mix-time amounts, not whatever the slider says later', () => {
     const sim = new ReactionVesselBenchSim(config);
-    expect(sim.getScene(0).find((n) => n.id === 'reaction-particles')).toMatchObject({ type: 'particle-layer', particles: [] });
     sim.mix();
-    const layer = sim.getScene(0).find((n) => n.id === 'reaction-particles') as { particles: readonly unknown[] };
-    expect(layer.particles.length).toBeGreaterThan(0);
+    sim.params.set('bariumChloride', 2); // moved after mixing — must not rewrite history
+    sim.step(DT);
+    expect(sim.probes.getLatest<string | null>('limitingReagent')).toBe('bariumChloride');
+  });
+
+  it('grows the precipitate cloud over time rather than dumping it in at once', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    expect(particleCount(sim)).toBe(0);
+
+    sim.mix();
+    expect(particleCount(sim)).toBe(0); // mix() only starts the reaction
+
+    run(sim, 0.5);
+    const quarter = particleCount(sim);
+    run(sim, 0.5);
+    const half = particleCount(sim);
+    run(sim, 1.5);
+    const complete = particleCount(sim);
+
+    expect(quarter).toBeGreaterThan(0);
+    expect(half).toBeGreaterThan(quarter);
+    expect(complete).toBeGreaterThan(half);
+  });
+
+  it('sweeps reaction progress from 0 to 1 across the configured duration', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    sim.mix();
+    sim.step(DT);
+    const early = sim.probes.getLatest<number>('reactionProgress') ?? 0;
+
+    run(sim, 1);
+    const middle = sim.probes.getLatest<number>('reactionProgress') ?? 0;
+
+    run(sim, 1.5); // past the 2 s duration
+    const done = sim.probes.getLatest<number>('reactionProgress') ?? 0;
+
+    expect(early).toBeLessThan(0.1);
+    expect(middle).toBeGreaterThan(0.4);
+    expect(middle).toBeLessThan(0.7);
+    expect(done).toBeCloseTo(1);
+  });
+
+  it('leaves no reaction left unfinished once the duration has elapsed', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    sim.mix();
+    run(sim, 4);
+    expect(sim.describeState()).toContain('Reaction complete');
+    const settled = particleCount(sim);
+    run(sim, 2);
+    expect(particleCount(sim)).toBe(settled); // nothing keeps spawning afterwards
+  });
+
+  it('is deterministic: the same seed replays identically after a reset', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    sim.mix();
+    run(sim, 1.5);
+    const first = JSON.stringify(sim.getScene(0));
+
+    sim.reset();
+    sim.mix();
+    run(sim, 1.5);
+    expect(JSON.stringify(sim.getScene(0))).toBe(first);
   });
 });
 
@@ -36,6 +113,7 @@ describe('ReactionVesselBenchSim: a second reaction (displacement) as pure confi
     title: 'Iron + copper sulfate',
     reactionId: 'displacementCopperByIron',
     vesselKind: 'test-tube',
+    reactionDurationS: 2,
     reagents: [
       { substanceId: 'iron', label: 'Iron filings', min: 0.1, max: 1, default: 0.5 },
       { substanceId: 'copperSulfate', label: 'Copper sulfate solution', min: 0.1, max: 1, default: 0.3 },
@@ -46,7 +124,7 @@ describe('ReactionVesselBenchSim: a second reaction (displacement) as pure confi
   it('mixes and reports the limiting reagent without throwing', () => {
     const sim = new ReactionVesselBenchSim(config);
     expect(() => sim.mix()).not.toThrow();
-    sim.step(1 / 60);
+    sim.step(DT);
     expect(sim.probes.getLatest<string | null>('limitingReagent')).toBe('copperSulfate');
   });
 
@@ -54,5 +132,60 @@ describe('ReactionVesselBenchSim: a second reaction (displacement) as pure confi
     const sim = new ReactionVesselBenchSim(config);
     const scene = sim.getScene(0);
     expect(scene.length).toBeGreaterThan(0);
+  });
+
+  it('changes the liquid colour gradually, not in one jump', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    sim.mix();
+
+    const samples: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      run(sim, 0.25);
+      samples.push(liquidColour(sim));
+    }
+
+    const distinct = new Set(samples);
+    // A gradual sweep visits many intermediate colours; a snap would visit one.
+    expect(distinct.size).toBeGreaterThan(4);
+    expect(samples[0]).not.toBe(samples[samples.length - 1]);
+  });
+
+  it('shows the reagents own colour before mixing, not an empty-vessel default', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    sim.step(DT);
+    // Copper sulfate's blue, present from the first frame — so the colour
+    // change on mixing is a sweep away from it, not a jump into it.
+    expect(liquidColour(sim)).toBe('#2f6fd6');
+    expect(new ReactionVesselBenchSim(config).describeState()).toContain('not yet mixed');
+  });
+});
+
+describe('ReactionVesselBenchSim: temperature (exothermic neutralisation)', () => {
+  const config: ReactionVesselBenchConfig = {
+    id: 'test-neutralisation',
+    title: 'Neutralisation',
+    reactionId: 'neutralisationHclNaoh',
+    vesselKind: 'beaker',
+    reactionDurationS: 2,
+    reagents: [
+      { substanceId: 'hydrochloricAcid', label: 'Hydrochloric acid', min: 0.2, max: 1, default: 1 },
+      { substanceId: 'sodiumHydroxide', label: 'Sodium hydroxide', min: 0.2, max: 1, default: 1 },
+    ],
+  };
+
+  it('warms up gradually and settles at the full temperature rise', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    sim.step(DT);
+    expect(sim.probes.getLatest<number>('temperature')).toBeCloseTo(25);
+
+    sim.mix();
+    run(sim, 1);
+    const midway = sim.probes.getLatest<number>('temperature') ?? 0;
+    run(sim, 2);
+    const settled = sim.probes.getLatest<number>('temperature') ?? 0;
+
+    expect(midway).toBeGreaterThan(25);
+    expect(midway).toBeLessThan(28);
+    expect(settled).toBeCloseTo(28); // 25 + the reaction's declared +3 °C
   });
 });
