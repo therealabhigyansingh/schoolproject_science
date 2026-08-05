@@ -50,6 +50,31 @@ export const REACTIONS: Record<string, Reaction> = {
       { substanceId: 'sodiumChloride', coefficient: 1 },
       { substanceId: 'water', coefficient: 1 },
     ],
-    effects: [{ type: 'tempDelta', celsius: 3 }],
+    effects: [
+      { type: 'tempDelta', celsius: 3 },
+      // Phenolphthalein: pink in the alkali, colourless once the acid has
+      // neutralised it. Both the salt and the water produced here are
+      // colourless, so without an indicator this reaction has nothing to see.
+      { type: 'indicator', name: 'Phenolphthalein', beforeHex: '#e8558f', afterHex: '#f2f6fb' },
+    ],
+  },
+
+  carbonateAcidCarbonDioxide: {
+    id: 'carbonateAcidCarbonDioxide',
+    name: 'Sodium carbonate + Hydrochloric acid → Sodium chloride + Water + Carbon dioxide',
+    ncertRef: 'Ch 2, Activity 2.5',
+    reactants: [
+      { substanceId: 'sodiumCarbonate', coefficient: 1 },
+      { substanceId: 'hydrochloricAcid', coefficient: 2 },
+    ],
+    products: [
+      { substanceId: 'sodiumChloride', coefficient: 2 },
+      { substanceId: 'water', coefficient: 1 },
+      { substanceId: 'carbonDioxide', coefficient: 1 },
+    ],
+    effects: [
+      { type: 'gasEvolved', substanceId: 'carbonDioxide' },
+      { type: 'tempDelta', celsius: 1 },
+    ],
   },
 };

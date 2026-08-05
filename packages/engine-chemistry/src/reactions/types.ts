@@ -10,6 +10,18 @@ export type ReactionEffect =
   | { readonly type: 'gasEvolved'; readonly substanceId: string }
   | { readonly type: 'tempDelta'; readonly celsius: number }
   | { readonly type: 'colourChange'; readonly fromHex: string; readonly toHex: string }
+  /**
+   * An indicator dissolved in the vessel, whose own colour tracks the reaction
+   * rather than the mixture's composition.
+   *
+   * Kept separate from `colourChange` because it is not a property of the
+   * products: an indicator is something you add to *see* a reaction that is
+   * otherwise invisible, and it is not consumed, so it must not appear in
+   * `reactants`/`products` or the balanced equation would be wrong. A
+   * neutralisation is the case that needs this — the salt and water it makes
+   * are both colourless, so without an indicator there is nothing to watch.
+   */
+  | { readonly type: 'indicator'; readonly name: string; readonly beforeHex: string; readonly afterHex: string }
   | { readonly type: 'crackling' };
 
 export interface ReactionSpecies {

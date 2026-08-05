@@ -317,6 +317,20 @@ Two further changes were needed before a precipitate was actually *visible*:
   each step rather than once at spawn, because the liquid's colour moves during the reaction
   and grains tinted against a stale colour end up in visibly different shades.
 
+Two further changes were needed before a precipitate was actually *visible*:
+
+- **The cloudiness clears as the solid settles.** `Vessel.appearance()` reports how cloudy
+  the liquid would be with everything still in suspension — a chemistry quantity — and the
+  template scales that by the fraction of grains still falling, which it knows from the
+  particle system. A real vessel does exactly this, and it matters here because the haze is
+  drawn in the precipitate's own colour: a white solid was sitting under a white fog.
+- **Grain colour is separated in lightness from the liquid.** Barium sulfate really is white
+  and really does form in a near-colourless solution, so drawing both at their true colours
+  is accurate and completely unreadable. `ensureLightnessSeparation` (core-math) shifts only
+  L*, keeping hue and chroma, which is the same trade a textbook makes when it outlines a
+  white precipitate in grey. Grains are re-tinted each step so early and late ones do not
+  band into different shades as the liquid colour moves.
+
 Known limitation, not addressed: `Vessel` mixes dissolved colours by *ratio*, so reagent
 amount alone does not deepen a single reagent's colour. Modelling concentration properly
 needs a solvent volume the vessel does not track, and diluting everything against water

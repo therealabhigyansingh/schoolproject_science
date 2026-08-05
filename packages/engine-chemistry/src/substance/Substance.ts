@@ -79,6 +79,22 @@ export const SUBSTANCES: Record<string, Substance> = {
     color: '#2f6fd6',
     soluble: true,
   }),
+  sodiumCarbonate: defineSubstance({
+    id: 'sodiumCarbonate',
+    formula: 'Na2CO3',
+    name: 'Sodium carbonate',
+    state: 'aqueous',
+    color: '#f4f7f9',
+    soluble: true,
+  }),
+  carbonDioxide: defineSubstance({
+    id: 'carbonDioxide',
+    formula: 'CO2',
+    name: 'Carbon dioxide',
+    state: 'gas',
+    color: '#dfe7ef',
+    soluble: false,
+  }),
   hydrochloricAcid: defineSubstance({
     id: 'hydrochloricAcid',
     formula: 'HCl',

@@ -62,6 +62,35 @@ export const CHEMISTRY_ENTRIES: Record<string, SimRegistryEntry> = {
     },
   },
 
+  'C-15': {
+    id: 'C-15',
+    template: 'reaction-vessel-bench',
+    config: {
+      id: 'C-15',
+      title: 'Metal Carbonate + Acid → Carbon Dioxide',
+      reactionId: 'carbonateAcidCarbonDioxide',
+      vesselKind: 'test-tube',
+      // Brisk: the fizzing is the whole point and a slow trickle of bubbles
+      // reads as a rendering fault rather than as a vigorous reaction.
+      reactionDurationS: 4,
+      reagents: [
+        { substanceId: 'sodiumCarbonate', label: 'Sodium carbonate (Na₂CO₃)', min: 0.2, max: 2, default: 1, unit: 'mol' },
+        { substanceId: 'hydrochloricAcid', label: 'Hydrochloric acid (HCl)', min: 0.2, max: 2, default: 1.6, unit: 'mol' },
+      ],
+      actionLabel: 'Add the acid',
+    },
+    explanation: {
+      concept: 'Any carbonate reacts with a dilute acid to give a salt, water and carbon dioxide gas — which is why the mixture fizzes vigorously.',
+      keyPoints: [
+        'Na₂CO₃ + 2HCl → 2NaCl + H₂O + CO₂↑ — note the two moles of acid needed per mole of carbonate.',
+        'The bubbles are carbon dioxide. Passing them through limewater turns it milky, which is the standard test for CO₂.',
+        'This fizzing is how you tell a carbonate from other salts, and it is the reaction behind baking soda in a cake and in a fire extinguisher.',
+        'Reduce the acid and the bubbling stops early — the acid becomes the limiting reagent and some carbonate is left unreacted.',
+      ],
+      ncertRef: 'NCERT Ch 2, Activity 2.5',
+    },
+  },
+
   'C-16': {
     id: 'C-16',
     template: 'reaction-vessel-bench',
@@ -77,14 +106,16 @@ export const CHEMISTRY_ENTRIES: Record<string, SimRegistryEntry> = {
         { substanceId: 'hydrochloricAcid', label: 'Hydrochloric acid (HCl)', min: 0.2, max: 2, default: 1, unit: 'mol' },
         { substanceId: 'sodiumHydroxide', label: 'Sodium hydroxide (NaOH)', min: 0.2, max: 2, default: 1, unit: 'mol' },
       ],
-      actionLabel: 'Mix',
+      actionLabel: 'Add the acid',
     },
     explanation: {
       concept: 'An acid and a base neutralise each other, producing a salt and water and releasing a small amount of heat.',
       keyPoints: [
         'HCl + NaOH → NaCl + H₂O — a neutralisation reaction.',
+        'Both products are colourless, so the reaction is invisible on its own. The pink you see is phenolphthalein, an indicator added to the alkali; it turns colourless the moment the base is used up.',
         'The temperature readout rises slightly — neutralisation is exothermic.',
         'Equal moles of a strong acid and a strong base neutralise completely, leaving a neutral salt solution.',
+        'Note that nothing fizzes here: an acid and an alkali produce only a salt and water. Bubbling means a carbonate or a metal is involved instead.',
         'This is a simplified mix demonstration — a full titration with a live pH curve (dropwise addition) is a further extension, not modelled here.',
       ],
       ncertRef: 'NCERT Ch 2, §2.1.4',

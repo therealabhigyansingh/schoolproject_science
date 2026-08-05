@@ -282,3 +282,101 @@ describe('ReactionVesselBenchSim — precipitate legibility', () => {
     expect(JSON.stringify(sim.getScene(0))).toBe(first);
   });
 });
+
+/**
+ * A white precipitate forming in a near-colourless solution is the hardest
+ * case to see, and it is also the commonest one in the syllabus (barium
+ * sulfate, silver chloride). Two things make it visible.
+ */
+describe('ReactionVesselBenchSim — precipitate visibility', () => {
+  const turbidityOpacity = (sim: ReactionVesselBenchSim): number => {
+    const vessel = sim.getScene(0).find((n) => n.id === 'vessel') as { children: readonly { id: string; opacity?: number }[] };
+    return vessel.children.find((c) => c.id === 'vessel-turbidity')?.opacity ?? 0;
+  };
+  const grains = (sim: ReactionVesselBenchSim): readonly { fill: string; y: number }[] => {
+    const layer = sim.getScene(0).find((n) => n.id === 'reaction-particles') as { particles: readonly { fill: string; y: number }[] };
+    return layer.particles;
+  };
+  const liquidFill = (sim: ReactionVesselBenchSim): string => {
+    const vessel = sim.getScene(0).find((n) => n.id === 'vessel') as { children: readonly { id: string; fill?: string }[] };
+    return vessel.children.find((c) => c.id === 'vessel-liquid')?.fill ?? '#ffffff';
+  };
+
+  function precipitateSim(): ReactionVesselBenchSim {
+    return new ReactionVesselBenchSim({
+      id: 'test-precipitate-visibility',
+      title: 'Precipitation',
+      reactionId: 'doubleDisplacementBariumSulfate',
+      vesselKind: 'beaker',
+      reactionDurationS: 1,
+      reagents: [
+        { substanceId: 'sodiumSulfate', label: 'A', min: 0.2, max: 2, default: 1, unit: 'mol' },
+        { substanceId: 'bariumChloride', label: 'B', min: 0.2, max: 2, default: 1, unit: 'mol' },
+      ],
+    });
+  }
+
+  it('clouds the liquid while the solid is suspended, then clears as it settles', () => {
+    const sim = precipitateSim();
+    sim.mix();
+    for (let i = 0; i < 60; i++) sim.step(DT); // mid-reaction, grains still falling
+    const whileFalling = turbidityOpacity(sim);
+    expect(whileFalling).toBeGreaterThan(0.05);
+
+    for (let i = 0; i < 60 * 12; i++) sim.step(DT); // long enough for every grain to land
+    const afterSettling = turbidityOpacity(sim);
+
+    // The medium goes clear, so the settled solid is seen through it rather
+    // than under a fog of its own colour.
+    expect(afterSettling).toBeLessThan(whileFalling);
+    expect(afterSettling).toBeLessThan(0.02);
+  });
+
+  it('leaves the grains themselves on screen once the haze has gone', () => {
+    const sim = precipitateSim();
+    sim.mix();
+    for (let i = 0; i < 60 * 14; i++) sim.step(DT);
+    expect(grains(sim).length).toBeGreaterThan(10);
+  });
+
+  it('gives the grains a colour that contrasts with the liquid they sit in', () => {
+    const sim = precipitateSim();
+    sim.mix();
+    for (let i = 0; i < 60 * 3; i++) sim.step(DT);
+
+    const liquid = hexToLab(liquidFill(sim));
+    const settled = grains(sim);
+    expect(settled.length).toBeGreaterThan(0);
+    for (const grain of settled) {
+      const separation = Math.abs(hexToLab(grain.fill).l - liquid.l);
+      // Barium sulfate is white and forms in a near-colourless solution, so
+      // drawn at its true colour it would be invisible.
+      expect(separation).toBeGreaterThan(10);
+    }
+  });
+
+  it('keeps every grain one consistent shade rather than banding by spawn time', () => {
+    const sim = precipitateSim();
+    sim.mix();
+    for (let i = 0; i < 60 * 3; i++) sim.step(DT);
+    const shades = new Set(grains(sim).map((g) => g.fill));
+    expect(shades.size).toBe(1);
+  });
+
+  it('has no turbidity at all for a reaction that forms no precipitate', () => {
+    const sim = new ReactionVesselBenchSim({
+      id: 'test-no-precipitate',
+      title: 'Neutralisation',
+      reactionId: 'neutralisationHclNaoh',
+      vesselKind: 'beaker',
+      reactionDurationS: 1,
+      reagents: [
+        { substanceId: 'hydrochloricAcid', label: 'A', min: 0.2, max: 2, default: 1, unit: 'mol' },
+        { substanceId: 'sodiumHydroxide', label: 'B', min: 0.2, max: 2, default: 1, unit: 'mol' },
+      ],
+    });
+    sim.mix();
+    for (let i = 0; i < 120; i++) sim.step(DT);
+    expect(turbidityOpacity(sim)).toBe(0);
+  });
+});

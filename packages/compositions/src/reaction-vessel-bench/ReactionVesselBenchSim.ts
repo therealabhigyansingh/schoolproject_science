@@ -1,4 +1,4 @@
-import { type LabColor, ensureLightnessSeparation, hexToLab, labToHex } from '@sci/core-math';
+import { type LabColor, ensureLightnessSeparation, hexToLab, labToHex, mixLab } from '@sci/core-math';
 import { ParticleSystem, brownianJitter, confineBox, drag, gravity, integrate, settleFloor } from '@sci/engine-physics';
 import { type Reaction, REACTIONS, SUBSTANCES, Vessel } from '@sci/engine-chemistry';
 import { buildAnnotationScene } from '@sci/engine-annotate';
@@ -213,11 +213,42 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
    * white precipitate in grey.
    */
   private grainColour(base: LabColor): string {
-    const liquid = hexToLab(this.vessel.appearance().fillColorHex);
+    const liquid = hexToLab(this.liquidColourHex(this.vessel.appearance().fillColorHex));
     return labToHex(ensureLightnessSeparation(base, liquid));
   }
 
-  /** Re-tints the settled and falling grains against the liquid's current colour. */
+  /**
+   * The liquid's colour: normally the mixture's own, but an indicator
+   * overrides it.
+   *
+   * Overriding is the point rather than a compromise — you only add an
+   * indicator to a reaction whose own colours show nothing, and its colour is
+   * then the entire visual. It sweeps with reaction progress rather than
+   * switching at the end, so the class watches the pink drain away as the acid
+   * goes in, which is what the activity looks like.
+   */
+  private liquidColourHex(compositionHex: string): string {
+    const indicator = (this.reaction.effects ?? []).find((effect) => effect.type === 'indicator');
+    if (!indicator || indicator.type !== 'indicator') return compositionHex;
+    const t = this.mixed ? this.progress : 0;
+    return labToHex(mixLab(hexToLab(indicator.beforeHex), hexToLab(indicator.afterHex), t));
+  }
+
+  /** The indicator this reaction is watched through, if any. */
+  get indicatorName(): string | null {
+    const indicator = (this.reaction.effects ?? []).find((effect) => effect.type === 'indicator');
+    return indicator && indicator.type === 'indicator' ? indicator.name : null;
+  }
+
+  /**
+   * Re-tints every settled and falling grain against the liquid's current
+   * colour.
+   *
+   * Run each step while reacting because the liquid's colour moves as the
+   * reaction proceeds: a grain spawned at the start would otherwise keep a
+   * contrast offset computed against a colour that has since changed, leaving
+   * the earliest and latest grains visibly different shades of one solid.
+   */
   private recolourPrecipitate(): void {
     const appearance = this.vessel.appearance();
     if (appearance.turbidity <= 0) return;
@@ -344,6 +375,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
   /** Caption for the on-diagram label, chosen from the reaction's declared effects. */
   private effectLabel(reacting: boolean): string {
     const effects = this.reaction.effects ?? [];
+    if (effects.some((e) => e.type === 'indicator')) return reacting ? 'Indicator changing' : 'Neutral — indicator has changed';
     if (effects.some((e) => e.type === 'precipitate')) return reacting ? 'Precipitate forming' : 'Precipitate settled';
     if (effects.some((e) => e.type === 'gasEvolved')) return reacting ? 'Gas evolving' : 'Gas evolved';
     if (effects.some((e) => e.type === 'colourChange')) return reacting ? 'Colour changing' : 'Colour change complete';
@@ -379,7 +411,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
 
     return [
       group('vessel', [
-        { type: 'path', id: 'vessel-liquid', d: liquidFillPath(kind, FILL_FRACTION), fill: appearance.fillColorHex },
+        { type: 'path', id: 'vessel-liquid', d: liquidFillPath(kind, FILL_FRACTION), fill: this.liquidColourHex(appearance.fillColorHex) },
         {
           type: 'path',
           id: 'vessel-turbidity',
