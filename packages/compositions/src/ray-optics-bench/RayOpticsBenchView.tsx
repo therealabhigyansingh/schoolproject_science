@@ -36,7 +36,12 @@ export function RayOpticsBenchView({ config }: RayOpticsBenchViewProps) {
     // scrolls it, which is what we want instead of an overlap.
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 'var(--space-6)', alignItems: 'start' }}>
       <Panel title={config.title}>
-        <div style={{ flex: 1, minHeight: 380 }}>
+        {/* A DEFINITE height, not flex:1/min-height. SceneStage's root is
+            height:100% with both its children position:absolute, so it has no
+            in-flow content of its own — against an auto-height parent that
+            100% resolves to auto, the stage collapses to zero and the diagram
+            disappears. The SVG preserves its own aspect ratio inside this box. */}
+        <div style={{ height: 420 }}>
           <SceneStage ref={stageRef} viewBox={[0, 0, BENCH.viewBoxWidth, BENCH.viewBoxHeight]} ariaLabel={sim.describeState()} />
         </div>
         <PlaybackControls controls={controls} />

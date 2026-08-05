@@ -33,7 +33,9 @@ export function ReactionVesselBenchView({ config }: ReactionVesselBenchViewProps
     // overflow into whatever sits below it.
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 'var(--space-6)', alignItems: 'start' }}>
       <Panel title={config.title}>
-        <div style={{ flex: 1, minHeight: 380 }}>
+        {/* A DEFINITE height — see the equivalent comment in RayOpticsBenchView.
+            SceneStage collapses to zero against an auto-height parent. */}
+        <div style={{ height: 420 }}>
           <SceneStage ref={stageRef} viewBox={[0, 0, STAGE.viewBoxWidth, STAGE.viewBoxHeight]} ariaLabel={sim.describeState()} />
         </div>
         <div style={{ display: 'flex', gap: 'var(--space-2)' }}>

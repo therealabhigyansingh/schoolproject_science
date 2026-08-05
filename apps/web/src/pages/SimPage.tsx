@@ -43,13 +43,18 @@ export function SimPage() {
   }
 
   return (
-    <div style={{ padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', height: '100%' }}>
+    // Deliberately NOT height:100%. Locking this page to the height of
+    // .app-shell__main means it can never be taller than its scroll
+    // container, so that container's overflow:auto never produces a
+    // scrollbar — and the content, which genuinely needs more room than the
+    // viewport, overflows its box and paints on top of whatever follows
+    // instead. Letting the page grow to its natural height is what makes
+    // .app-shell__main actually scroll.
+    <div style={{ padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
       <Link to={backHref} style={{ fontSize: 13, color: 'var(--text-link)' }}>
         ← Back to {chapter?.title ?? 'chapter'}
       </Link>
-      <div style={{ flex: 1, minHeight: 0 }}>
-        <TemplateView template={simEntry.template} config={simEntry.config} />
-      </div>
+      <TemplateView template={simEntry.template} config={simEntry.config} />
       <ExplanationPanel explanation={simEntry.explanation} />
     </div>
   );
