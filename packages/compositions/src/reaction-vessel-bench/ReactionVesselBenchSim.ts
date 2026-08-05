@@ -82,8 +82,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
   private readonly reaction: Reaction;
   private readonly durationS: number;
   private vessel = new Vessel();
-  /** Rebuilt on reset rather than cleared: it captures `this.rng`, which `reset()` replaces. */
-  private particles: ParticleSystem;
+  private readonly particles: ParticleSystem;
 
   private mixed = false;
   private reacting = false;
@@ -273,9 +272,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
 
   override reset(seed?: number | string): void {
     super.reset(seed);
-    // Re-created, not cleared: super.reset() swaps in a freshly seeded rng and
-    // the particle system holds a reference to the one it was built with.
-    this.particles = new ParticleSystem(this.rng);
+    this.particles.clear();
     this.precipitateSpawned.clear();
     this.mixed = false;
     this.reacting = false;

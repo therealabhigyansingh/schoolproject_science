@@ -71,6 +71,19 @@ export class Prng {
     return this.next() < probability;
   }
 
+  /**
+   * Restarts this stream from `seed`, **in place**.
+   *
+   * Prefer this over building a replacement `Prng` when anything already holds
+   * a reference to this one (a `ParticleSystem`, a behaviour, a subsystem).
+   * Swapping the object out instead leaves those holders drawing from the old,
+   * un-reset stream — a silent determinism break that nothing type-checks and
+   * no single-run test can see. See `SimulationEngine.reset()`.
+   */
+  reseed(seed: number | string): void {
+    this.state = seedToInt(seed);
+  }
+
   /** Snapshot the internal state so it can be restored later (e.g. rewind). */
   getState(): number {
     return this.state;
@@ -96,6 +109,11 @@ export function hashSeed(input: string): number {
   return h >>> 0;
 }
 
+/** Normalises either seed form to the unsigned 32-bit integer the generator uses. */
+export function seedToInt(seed: number | string): number {
+  return (typeof seed === 'string' ? hashSeed(seed) : seed) >>> 0;
+}
+
 export function createPrng(seed: number | string): Prng {
-  return new Prng(typeof seed === 'string' ? hashSeed(seed) : seed);
+  return new Prng(seedToInt(seed));
 }

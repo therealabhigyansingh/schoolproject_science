@@ -1,4 +1,4 @@
-import { Prng, createPrng } from '@sci/core-math';
+import { type Prng, createPrng } from '@sci/core-math';
 import { AnchorRegistry } from '../anchors/AnchorRegistry.js';
 import { ParamController } from '../params/ParamController.js';
 import type { ParamSchema, ParamValues } from '../params/types.js';
@@ -27,7 +27,14 @@ export abstract class SimulationEngine<S extends ParamSchema, TState = unknown> 
   readonly params: ParamController<S>;
   readonly anchors = new AnchorRegistry();
   readonly probes: ProbeRegistry<TState>;
-  protected rng: Prng;
+  /**
+   * `readonly` on purpose: subsystems (particle systems, behaviours) capture
+   * this generator by reference at construction. If `reset()` swapped in a new
+   * Prng instead of re-seeding this one, every such holder would keep drawing
+   * from the old stream and a re-run would silently diverge. The compiler now
+   * enforces that the identity never changes — see `Prng.reseed`.
+   */
+  protected readonly rng: Prng;
   protected readonly seed: number | string;
   private elapsed = 0;
   private stepCount = 0;
@@ -70,7 +77,8 @@ export abstract class SimulationEngine<S extends ParamSchema, TState = unknown> 
 
   /** Re-seeds and clears elapsed/step counters. Subclasses should override to also reset their own state, calling super.reset() first. */
   reset(seed: number | string = this.seed): void {
-    this.rng = createPrng(seed);
+    // In place, not a replacement instance — see the `rng` field comment.
+    this.rng.reseed(seed);
     this.elapsed = 0;
     this.stepCount = 0;
     this.probes.clearHistory();
