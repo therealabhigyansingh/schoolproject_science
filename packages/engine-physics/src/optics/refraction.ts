@@ -4,12 +4,13 @@ import { type Vec2, normalize, vec2 } from '@sci/core-math';
  * Refraction (NCERT Ch 9 §9.3, Ch 10 §10.3-10.4).
  *
  * One general tracer, not one per figure: a ray is pushed through a **convex
- * polygon** of given refractive index, refracting at each surface it crosses
- * and reflecting internally when Snell's law has no solution. A rectangle is
- * the glass slab of Activity 9.11, a triangle is the prism of Fig 10.4, and
- * running the same trace once per wavelength is dispersion. Writing a bespoke
- * "slab" and "prism" routine instead would duplicate the interesting part —
- * the surface interaction — in both.
+ * body** of given refractive index — a polygon or a circle — refracting at
+ * each surface it crosses and reflecting internally when Snell's law has no
+ * solution. A rectangle is the glass slab of Activity 9.11, a triangle is the
+ * prism of Fig 10.4, a circle is the raindrop of Fig 10.7, and running the
+ * same trace once per wavelength is dispersion. Writing a bespoke "slab" and
+ * "prism" routine instead would duplicate the interesting part — the surface
+ * interaction — in both.
  *
  * All angles are in radians and measured from the surface *normal*, which is
  * the convention the textbook states Snell's law in.
@@ -96,20 +97,31 @@ export const SPECTRUM = [
 ] as const;
 
 /**
- * Cauchy constants that put crown glass at n = 1.52 for yellow light while
- * spreading the spectrum widely enough to see from the back of a classroom.
- * `B` is exaggerated: real crown glass disperses by about 0.013 across the
- * visible range, which is a spectrum a few pixels wide on a projector.
+ * Cauchy constants for real crown glass: 1.5131 in the deep red, 1.5309 in the
+ * violet, and 1.5169 in the yellow — the 1.52 the syllabus quotes.
+ *
+ * Honest values, not stretched ones. Crown glass disperses by about 0.018
+ * across the visible range, which through a classroom-sized prism is a
+ * spectrum only a few pixels wide, so a picture of it does have to be
+ * exaggerated somewhere. That belongs at the drawing end, where it can be a
+ * single named factor that says what it is, rather than baked into a physical
+ * constant where it silently corrupts every angle computed from it.
  */
-export const CROWN_GLASS_CAUCHY = { a: 1.489, b: 0.0106 } as const;
+export const CROWN_GLASS_CAUCHY = { a: 1.5038, b: 0.004555 } as const;
 
 /**
- * The same for water, which is what a raindrop is made of. Water disperses
- * far less than glass — about 1.331 for red against 1.344 for violet — so `B`
- * is again exaggerated to keep the bands apart on a projector while `A` holds
- * the index at its real 1.33 for yellow light.
+ * The same for water, which is what a raindrop is made of — and, unlike the
+ * glass constants above, **not** exaggerated.
+ *
+ * These are fitted to real water: 1.3308 at 700 nm, 1.3435 at 410 nm, giving
+ * 1.3335 in the yellow. The rainbow is the one place in the syllabus where the
+ * dispersion of a material produces a *number a student can check* — red at
+ * about 42° from the antisolar direction and violet at about 40° (NCERT §10.5)
+ * — and those angles come out of the refractive indices. Widening the spread
+ * to make the bands easier to see would move the bow off 42° and quietly
+ * contradict the text beside it.
  */
-export const WATER_CAUCHY = { a: 1.3175, b: 0.0043 } as const;
+export const WATER_CAUCHY = { a: 1.3242, b: 0.00325 } as const;
 
 /** Refracts a direction vector at a surface. `normal` must be unit length. Null on total internal reflection. */
 export function refractDirection(incident: Vec2, normal: Vec2, n1: number, n2: number): Vec2 | null {
@@ -138,7 +150,17 @@ export function reflectDirection(incident: Vec2, normal: Vec2): Vec2 {
 
 export interface RefractiveBody {
   /** Convex polygon in stage coordinates, vertices in order around the outline. */
-  readonly vertices: readonly Vec2[];
+  readonly vertices?: readonly Vec2[];
+  /**
+   * A circular body, intersected exactly. Takes precedence over `vertices`.
+   *
+   * A raindrop has to be a real circle rather than a many-sided polygon. The
+   * whole of a rainbow lives in about two degrees, and a polygon quantises the
+   * surface normal to half a facet — so at 72 sides the error in the normal is
+   * larger than the effect, and adjacent colours land on different facets and
+   * leave in directions a facet-width apart instead of a fraction of a degree.
+   */
+  readonly circle?: { readonly centre: Vec2; readonly radius: number };
   readonly refractiveIndex: number;
   /** Index of the medium outside the body. Air unless stated. */
   readonly outsideIndex?: number;
@@ -175,8 +197,32 @@ function edgeNormal(a: Vec2, b: Vec2): Vec2 {
   return normalize(vec2(b.y - a.y, -(b.x - a.x)));
 }
 
-/** Nearest edge crossing strictly ahead of `origin`, or null if the ray misses. */
-function nearestHit(origin: Vec2, direction: Vec2, vertices: readonly Vec2[]): SurfaceHit | null {
+/** `t` below this counts as the surface the ray has just left, not one ahead of it. */
+const SURFACE_EPSILON = 1e-7;
+
+/** Nearest crossing of a circle strictly ahead of `origin`. */
+function nearestCircleHit(origin: Vec2, direction: Vec2, centre: Vec2, radius: number): SurfaceHit | null {
+  const ox = origin.x - centre.x;
+  const oy = origin.y - centre.y;
+  const b = ox * direction.x + oy * direction.y;
+  const discriminant = b * b - (ox * ox + oy * oy - radius * radius);
+  if (discriminant < 0) return null;
+
+  const root = Math.sqrt(discriminant);
+  const near = -b - root;
+  const far = -b + root;
+  const t = near > SURFACE_EPSILON ? near : far;
+  if (t <= SURFACE_EPSILON) return null;
+
+  const point = vec2(origin.x + direction.x * t, origin.y + direction.y * t);
+  return { point, normal: vec2((point.x - centre.x) / radius, (point.y - centre.y) / radius), distance: t };
+}
+
+/** Nearest surface crossing strictly ahead of `origin`, or null if the ray misses the body. */
+function nearestHit(origin: Vec2, direction: Vec2, body: RefractiveBody): SurfaceHit | null {
+  if (body.circle) return nearestCircleHit(origin, direction, body.circle.centre, body.circle.radius);
+  const vertices = body.vertices ?? [];
+
   let best: SurfaceHit | null = null;
   for (let i = 0; i < vertices.length; i++) {
     const a = vertices[i] as Vec2;
@@ -188,9 +234,9 @@ function nearestHit(origin: Vec2, direction: Vec2, vertices: readonly Vec2[]): S
 
     const t = ((a.x - origin.x) * ey - (a.y - origin.y) * ex) / denominator;
     const u = ((a.x - origin.x) * direction.y - (a.y - origin.y) * direction.x) / denominator;
-    // `1e-7` steps the ray off the surface it just left, so it cannot
+    // The epsilon steps the ray off the surface it just left, so it cannot
     // immediately re-hit it through floating-point noise.
-    if (t <= 1e-7 || u < -1e-9 || u > 1 + 1e-9) continue;
+    if (t <= SURFACE_EPSILON || u < -1e-9 || u > 1 + 1e-9) continue;
 
     if (!best || t < best.distance) {
       best = { point: vec2(origin.x + direction.x * t, origin.y + direction.y * t), normal: edgeNormal(a, b), distance: t };
@@ -222,6 +268,25 @@ export interface RayTraceOptions {
 }
 
 /**
+ * Deviation and lateral shift of an emergent ray relative to the ray that went
+ * in. Shared so a single body and a chain of bodies report them identically.
+ */
+function emergentMetrics(
+  origin: Vec2,
+  incidentDirection: Vec2,
+  emergentStart: Vec2,
+  exitDirection: Vec2,
+): { deviationRad: number; lateralShift: number } {
+  const deviationRad = Math.acos(
+    Math.min(1, Math.max(-1, incidentDirection.x * exitDirection.x + incidentDirection.y * exitDirection.y)),
+  );
+  // Perpendicular distance from the emergent ray's start to the incident line.
+  const dx = emergentStart.x - origin.x;
+  const dy = emergentStart.y - origin.y;
+  return { deviationRad, lateralShift: Math.abs(dx * incidentDirection.y - dy * incidentDirection.x) };
+}
+
+/**
  * Traces a ray from `origin` along `direction` through `body`.
  *
  * The ray refracts in at the first surface, then repeatedly finds the next
@@ -240,7 +305,7 @@ export function traceRayThroughBody(origin: Vec2, direction: Vec2, body: Refract
   const incidentDirection = normalize(direction);
   const points: Vec2[] = [origin];
 
-  const entry = nearestHit(origin, incidentDirection, body.vertices);
+  const entry = nearestHit(origin, incidentDirection, body);
   if (!entry) {
     // Misses the body entirely: a straight line, no deviation, no shift.
     points.push(vec2(origin.x + incidentDirection.x * rayLength, origin.y + incidentDirection.y * rayLength));
@@ -262,7 +327,7 @@ export function traceRayThroughBody(origin: Vec2, direction: Vec2, body: Refract
   let exitDirection: Vec2 | null = null;
 
   for (let i = 0; i <= maxBounces; i++) {
-    const hit = nearestHit(current, heading, body.vertices);
+    const hit = nearestHit(current, heading, body);
     if (!hit) break; // numerically escaped the body; stop rather than loop
 
     points.push(hit.point);
@@ -282,15 +347,70 @@ export function traceRayThroughBody(origin: Vec2, direction: Vec2, body: Refract
     return { points, exitDirection: null, internalReflections, deviationRad: 0, lateralShift: 0 };
   }
 
-  const deviationRad = Math.acos(Math.min(1, Math.max(-1, incidentDirection.x * exitDirection.x + incidentDirection.y * exitDirection.y)));
-
-  // Perpendicular distance from the emergent ray's start to the incident line.
   const emergentStart = points[points.length - 2] as Vec2;
-  const dx = emergentStart.x - origin.x;
-  const dy = emergentStart.y - origin.y;
-  const lateralShift = Math.abs(dx * incidentDirection.y - dy * incidentDirection.x);
+  return {
+    points,
+    exitDirection,
+    internalReflections,
+    ...emergentMetrics(origin, incidentDirection, emergentStart, exitDirection),
+  };
+}
 
-  return { points, exitDirection, internalReflections, deviationRad, lateralShift };
+/**
+ * Traces one ray through several bodies in turn, each leg starting where the
+ * last one left the glass.
+ *
+ * Newton's recombination experiment (NCERT Ch 10 §10.4, Fig 10.6) needs this:
+ * a second, inverted prism only puts the spectrum back together if the light
+ * that left the first prism actually passes through it. Tracing the two prisms
+ * independently — or drawing the second one and tracing only the first — gives
+ * a picture of the apparatus with none of the physics in it.
+ *
+ * Bodies the ray misses are simply skipped, so a chain is safe to hand any
+ * arrangement of glass.
+ */
+export function traceRayThroughBodies(
+  origin: Vec2,
+  direction: Vec2,
+  bodies: readonly RefractiveBody[],
+  options: RayTraceOptions = {},
+): TracedRay {
+  const rayLength = options.rayLength ?? 400;
+  const incidentDirection = normalize(direction);
+
+  const points: Vec2[] = [origin];
+  let from = origin;
+  let heading = incidentDirection;
+  let internalReflections = 0;
+
+  for (const body of bodies) {
+    // Each leg is traced with a short tail: it is discarded when the ray goes
+    // on into the next body, and only the final leg's tail is drawn.
+    const leg = traceRayThroughBody(from, heading, body, options);
+    internalReflections += leg.internalReflections;
+
+    if (leg.points.length <= 2) continue; // missed this body entirely
+
+    if (!leg.exitDirection) {
+      // Trapped inside: the path ends where the ray gave up.
+      points.push(...leg.points.slice(1));
+      return { points, exitDirection: null, internalReflections, deviationRad: 0, lateralShift: 0 };
+    }
+
+    // Everything except the origin (already present) and the tail.
+    points.push(...leg.points.slice(1, -1));
+    from = leg.points[leg.points.length - 2] as Vec2;
+    heading = leg.exitDirection;
+  }
+
+  points.push(vec2(from.x + heading.x * rayLength, from.y + heading.y * rayLength));
+
+  return {
+    points,
+    exitDirection: heading,
+    internalReflections,
+    ...emergentMetrics(origin, incidentDirection, from, heading),
+  };
 }
 
 /**

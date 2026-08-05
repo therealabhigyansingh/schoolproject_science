@@ -87,6 +87,10 @@
   --sci-cold: #3f9fd6;
   --sci-flow-arrow: #2f6fd6;
   --sci-light-ray: #f5c518;
+  /* Undispersed white light. Deliberately the same in both themes — it is
+     always drawn inside a bordered casing, which is what makes it visible on
+     a light background. */
+  --sci-white-light: #ffffff;
   --sci-oxygen: #e2432c;
   --sci-carbon-dioxide: #5b6472;
   --sci-water: #3f9fd6;

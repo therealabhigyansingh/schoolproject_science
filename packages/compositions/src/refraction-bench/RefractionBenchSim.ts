@@ -1,15 +1,16 @@
-import { type Vec2, vec2 } from '@sci/core-math';
+import { type Vec2, normalize, vec2 } from '@sci/core-math';
 import {
   CROWN_GLASS_CAUCHY,
   WATER_CAUCHY,
   REFRACTIVE_INDEX,
   type RefractiveBody,
   SPECTRUM,
+  type TracedRay,
   apparentDepth,
   cauchyIndex,
   criticalAngle,
   refractedAngle,
-  traceRayThroughBody,
+  traceRayThroughBodies,
 } from '@sci/engine-physics';
 import { type ParamSchema, type SceneNode, SimulationEngine, group } from '@sci/kernel';
 import type { RefractionBenchConfig, RefractionScene } from './config.js';
@@ -97,37 +98,150 @@ function buildSchema(config: RefractionBenchConfig): ParamSchema {
   return schema;
 }
 
-/** An isoceles prism of the given apex angle, standing on a horizontal base. */
-function prismVertices(apexDeg: number): Vec2[] {
-  const height = 100;
-  const halfBase = height * Math.tan((apexDeg * Math.PI) / 360);
-  const apexY = CENTRE.y - height / 2;
-  const baseY = CENTRE.y + height / 2;
-  return [vec2(CENTRE.x, apexY), vec2(CENTRE.x + halfBase, baseY), vec2(CENTRE.x - halfBase, baseY)];
+const PRISM_HEIGHT = 100;
+
+function prismHalfBase(apexDeg: number): number {
+  return PRISM_HEIGHT * Math.tan((apexDeg * Math.PI) / 360);
 }
 
-const SLAB_VERTICES: Vec2[] = [vec2(200, 85), vec2(320, 85), vec2(320, 215), vec2(200, 215)];
-
-/** Radius of the drawn raindrop, and how finely its circle is approximated. */
-const DROP = { radius: 88, sides: 72 };
+function midpoint(a: Vec2, b: Vec2): Vec2 {
+  return vec2((a.x + b.x) / 2, (a.y + b.y) / 2);
+}
 
 /**
- * A regular polygon standing in for a spherical raindrop. The tracer works on
- * polygons; 72 sides puts each facet under 5 degrees, which lands the emergent
- * ray within a fraction of a degree of the true circle — close enough that the
- * rainbow angle comes out right without a separate circle intersection path.
+ * An isoceles prism of the given refracting angle, standing on its base and
+ * entered at `entry` — the midpoint of its left-hand face. Vertices are
+ * ordered apex, far base corner, near base corner, so that face 0→1 is the one
+ * the light leaves by and face 0→2 the one it enters by.
  */
-function dropVertices(): Vec2[] {
-  const points: Vec2[] = [];
-  for (let i = 0; i < DROP.sides; i++) {
-    const angle = (i / DROP.sides) * Math.PI * 2;
-    points.push(vec2(CENTRE.x + Math.cos(angle) * DROP.radius, CENTRE.y + Math.sin(angle) * DROP.radius));
-  }
-  return points;
+function uprightPrism(apexDeg: number, entry: Vec2): Vec2[] {
+  const halfBase = prismHalfBase(apexDeg);
+  const centreX = entry.x + halfBase / 2;
+  return [
+    vec2(centreX, entry.y - PRISM_HEIGHT / 2),
+    vec2(centreX + halfBase, entry.y + PRISM_HEIGHT / 2),
+    vec2(centreX - halfBase, entry.y + PRISM_HEIGHT / 2),
+  ];
 }
+
+/** Midpoint of the face the light leaves a prism by — vertex 0 to vertex 1. */
+const exitFace = (prism: readonly Vec2[]) => midpoint(prism[0] as Vec2, prism[1] as Vec2);
+
+function rotateAbout(vertices: readonly Vec2[], pivot: Vec2, angleRad: number): Vec2[] {
+  const cos = Math.cos(angleRad);
+  const sin = Math.sin(angleRad);
+  return vertices.map((v) => {
+    const dx = v.x - pivot.x;
+    const dy = v.y - pivot.y;
+    return vec2(pivot.x + dx * cos - dy * sin, pivot.y + dx * sin + dy * cos);
+  });
+}
+
+/**
+ * Where a horizontal beam meets the prism — which is also the point the prism
+ * is turned about, so that changing the angle of incidence never slides the
+ * beam off the face.
+ *
+ * High on the stage, because a prism deviates light *away from its apex* and
+ * the apex is uppermost: the emergent beam always heads downwards, and needs
+ * the room.
+ */
+const PRISM_PIVOT = vec2(198, 92);
+const RECOMBINATION_PIVOT = vec2(150, 118);
+
+/**
+ * How far along the beam the second prism of the recombination scene stands.
+ *
+ * Wide, because the colours only separate as they *travel*: the angular spread
+ * leaving the first prism is a couple of degrees, so setting the two prisms
+ * against each other as the textbook figure draws them would put the entire
+ * spectrum inside a single stroke width, and there would be nothing visibly
+ * being put back together.
+ */
+const RECOMBINATION_GAP = 116;
+
+/** Refractive index of the glass averaged over the spectrum — what it does to white light overall. */
+function meanSpectrumIndex(cauchy: { readonly a: number; readonly b: number }): number {
+  return SPECTRUM.reduce((total, colour) => total + cauchyIndex(colour.wavelengthNm, cauchy.a, cauchy.b), 0) / SPECTRUM.length;
+}
+
+/**
+ * How much wider than life the prism's spectrum is drawn. **This is the only
+ * exaggeration in the refraction bench, and it applies only to the prism.**
+ *
+ * Dispersion is a small effect. Crown glass bends violet about 0.018 more
+ * strongly than red, which through a 40° prism is well under a degree of
+ * angular spread — a spectrum two or three pixels wide by the time it crosses
+ * a 520-unit stage, or less than a pixel per colour. Every textbook drawing of
+ * Fig 10.5 exaggerates it for exactly this reason, and a demonstration in
+ * which the spectrum cannot be seen is not a demonstration.
+ *
+ * The scaling is applied about the *mean* index, so the beam as a whole is
+ * deviated by precisely the angle real glass would deviate it, and only the
+ * separation between the colours is stretched. The order — violet deviated
+ * most, red least — and every angle the readouts report are untouched.
+ *
+ * A raindrop gets none of this: see `WATER_CAUCHY`.
+ */
+const DISPERSION_EXAGGERATION = 8;
+
+/**
+ * Index of a prism for one colour, with the spread widened enough to see.
+ * Water is left alone: a raindrop's whole point is the *angle* the bow comes
+ * back at, and stretching its dispersion would move the bow off 42°.
+ */
+function prismIndexFor(wavelengthNm: number): number {
+  const mean = meanSpectrumIndex(CROWN_GLASS_CAUCHY);
+  const actual = cauchyIndex(wavelengthNm, CROWN_GLASS_CAUCHY.a, CROWN_GLASS_CAUCHY.b);
+  return mean + (actual - mean) * DISPERSION_EXAGGERATION;
+}
+
+/**
+ * The rectangular slab of Activity 9.11, and where the ray is aimed at it.
+ *
+ * Tall and narrow, and struck well above centre, so that even a steeply
+ * incident ray in a barely-refracting slab still crosses to the far face
+ * rather than running out of glass and striking the base. Hitting the base
+ * turns the demonstration into an internal reflection and makes the lateral
+ * shift readout meaningless.
+ */
+const SLAB_VERTICES: Vec2[] = [vec2(205, 58), vec2(285, 58), vec2(285, 242), vec2(205, 242)];
+const SLAB_ENTRY = vec2(205, 104);
+
+/** Radius of the drawn raindrop. */
+const DROP_RADIUS = 88;
 
 /** The denser medium of the flat-interface scene: everything below the boundary. */
 const INTERFACE_VERTICES: Vec2[] = [vec2(20, 150), vec2(500, 150), vec2(500, 292), vec2(20, 292)];
+
+/**
+ * Walks back from a point on the glass to wherever the incoming ray crosses the
+ * edge of the stage, so the beam is drawn arriving from off-scene rather than
+ * starting in mid-air a fixed distance away.
+ */
+function backOffToStage(target: Vec2, direction: Vec2): Vec2 {
+  const distances = [
+    (target.x - 24) / direction.x,
+    direction.y > 0 ? (target.y - 10) / direction.y : (target.y - (REFRACTION_STAGE.viewBoxHeight - 10)) / direction.y,
+  ].filter((t) => Number.isFinite(t) && t > 0);
+  const back = distances.length > 0 ? Math.min(...distances) : 200;
+  return vec2(target.x - direction.x * back, target.y - direction.y * back);
+}
+
+/**
+ * A beam of white light.
+ *
+ * White has to be drawn as a cased band rather than a plain stroke: a white
+ * line is invisible on a light background and a pale one is invisible on a
+ * dark one, whereas a white core inside a bordered casing reads on both.
+ */
+function whiteBeam(id: string, points: readonly Vec2[]): SceneNode[] {
+  const plotted = points.map((p) => [p.x, p.y] as const);
+  return [
+    { type: 'polyline', id: `white-${id}-casing`, points: plotted, fill: 'none', stroke: 'var(--border-strong)', strokeWidth: 6 },
+    { type: 'polyline', id: `white-${id}-core`, points: plotted, fill: 'none', stroke: 'var(--sci-white-light)', strokeWidth: 4 },
+  ];
+}
 
 /**
  * Refraction bench template. A catalog entry names a `scene` and which
@@ -192,63 +306,143 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
     return (this.params.getAll().fromDenser as boolean) ?? false;
   }
 
-  private bodyFor(scene: RefractionScene, refractiveIndex: number): RefractiveBody {
+  /**
+   * The prism, turned so that the horizontal beam strikes its first face at
+   * the angle of incidence the control asks for.
+   *
+   * Turning the prism rather than tilting the beam is how a prism is actually
+   * used on a lab table, and it is also what keeps the picture readable: the
+   * prism rotates about the very point the beam lands on, so the beam never
+   * slides along the face or off it, and the incident white light stays put
+   * while only the spectrum swings.
+   */
+  private prismBody(pivot: Vec2): Vec2[] {
+    const apexRad = (this.apexDeg * Math.PI) / 180;
+    const incidenceRad = (this.incidenceDeg * Math.PI) / 180;
+    // Upright, the entry face's inward normal lies A/2 below the horizontal.
+    // Turning the prism through i − A/2 puts it at i to the horizontal beam.
+    return rotateAbout(uprightPrism(this.apexDeg, pivot), pivot, incidenceRad - apexRad / 2);
+  }
+
+  /**
+   * The two prisms of Newton's recombination experiment (NCERT Fig 10.6).
+   *
+   * The second is the first turned *upside down* — a half turn, which sends
+   * every face to a parallel one. That is the whole mechanism: each colour
+   * meets the second prism at exactly the angles it left the first at, so the
+   * second refraction undoes the first for every colour independently. The
+   * pair behaves as a rectangular slab, and the spectrum closes back into white
+   * light travelling parallel to the light that went in.
+   *
+   * Where the second prism *stands* is free — a translation changes no angle,
+   * only whether the beam meets the glass at all. So it is put where the beam
+   * actually is, one gap along the path traced at the glass's mean index.
+   * Pinning it to a fixed spot instead leaves the light missing it over much of
+   * the slider range, which is a broken demonstration rather than a result.
+   */
+  private recombinationPrisms(): { first: Vec2[]; second: Vec2[] } {
+    const first = this.prismBody(RECOMBINATION_PIVOT);
+    const { origin, direction } = this.incidentRay();
+    const reference = traceRayThroughBodies(origin, direction, [{ vertices: first, refractiveIndex: meanSpectrumIndex(CROWN_GLASS_CAUCHY) }], {
+      rayLength: RECOMBINATION_GAP,
+    });
+
+    const exit = reference.points[reference.points.length - 2] as Vec2;
+    const tail = reference.points[reference.points.length - 1] as Vec2;
+    // A ray that never got out of the first prism leaves nothing to aim at, so
+    // fall back to the beam's own line rather than producing NaN geometry.
+    const target = reference.exitDirection ? tail : vec2(exit.x + RECOMBINATION_GAP, exit.y);
+
+    // A half turn about the point that carries the first prism's exit face
+    // onto the beam: `2·centre − v`, with the centre chosen so the image of
+    // that face midpoint lands on `target`.
+    const hinge = exitFace(first);
+    return { first, second: first.map((v) => vec2(target.x + hinge.x - v.x, target.y + hinge.y - v.y)) };
+  }
+
+  /**
+   * The glass the ray has to get through, in the order it meets it. Only the
+   * recombination scene has more than one piece.
+   */
+  private bodiesFor(scene: RefractionScene, refractiveIndex: number): RefractiveBody[] {
     switch (scene) {
       case 'interface':
-        return { vertices: INTERFACE_VERTICES, refractiveIndex };
-      case 'slab':
-        return { vertices: SLAB_VERTICES, refractiveIndex };
       case 'apparent-depth':
-        return { vertices: INTERFACE_VERTICES, refractiveIndex };
+        return [{ vertices: INTERFACE_VERTICES, refractiveIndex }];
+      case 'slab':
+        return [{ vertices: SLAB_VERTICES, refractiveIndex }];
       case 'raindrop':
-        return { vertices: dropVertices(), refractiveIndex };
+        return [{ circle: { centre: CENTRE, radius: DROP_RADIUS }, refractiveIndex }];
+      case 'recombination': {
+        const { first, second } = this.recombinationPrisms();
+        return [
+          { vertices: first, refractiveIndex },
+          { vertices: second, refractiveIndex },
+        ];
+      }
       default:
-        return { vertices: prismVertices(this.apexDeg), refractiveIndex };
+        return [{ vertices: this.prismBody(PRISM_PIVOT), refractiveIndex }];
     }
   }
 
   /**
    * Where the incident ray starts and which way it points.
    *
-   * Angles are set from the *normal*, which is what the syllabus measures, so
-   * the control reads the same as the quantity in the formula rather than as
-   * a screen angle.
+   * Angles are set from the *normal to the face the ray strikes*, which is what
+   * the syllabus measures. Tilting the ray about the horizontal instead would
+   * make the control agree with the formulae only where the entry face happens
+   * to be vertical: on a prism the reading would be out by half the refracting
+   * angle, so `D = i + e − A` would not hold against the number on the slider.
    */
   private incidentRay(): { origin: Vec2; direction: Vec2 } {
-    const theta = (this.incidenceDeg * Math.PI) / 180;
-    if (this.config.scene === 'interface' || this.config.scene === 'apparent-depth') {
+    const i = (this.incidenceDeg * Math.PI) / 180;
+    const scene = this.config.scene;
+
+    if (scene === 'interface' || scene === 'apparent-depth') {
       const hit = vec2(CENTRE.x, 150);
       if (this.fromDenser) {
         // Travelling up out of the glass: normal is vertical, so the ray makes
-        // `theta` with it on the way up.
-        const direction = vec2(Math.sin(theta), -Math.cos(theta));
+        // `i` with it on the way up.
+        const direction = vec2(Math.sin(i), -Math.cos(i));
         return { origin: vec2(hit.x - direction.x * 150, hit.y - direction.y * 150), direction };
       }
-      const direction = vec2(Math.sin(theta), Math.cos(theta));
+      const direction = vec2(Math.sin(i), Math.cos(i));
       return { origin: vec2(hit.x - direction.x * 170, hit.y - direction.y * 170), direction };
     }
 
-    if (this.config.scene === 'raindrop') {
+    if (scene === 'raindrop') {
       // Sunlight arrives effectively parallel, so the ray is horizontal and
       // the only thing that varies is how far off centre it strikes.
       const impact = (this.params.getAll().impactParameter as number) ?? 0.7;
-      return { origin: vec2(20, CENTRE.y - impact * DROP.radius), direction: vec2(1, 0) };
+      return { origin: vec2(20, CENTRE.y - impact * DROP_RADIUS), direction: vec2(1, 0) };
     }
 
-    // Slab and prism faces are vertical-ish, so the ray runs left to right and
-    // the incidence angle tilts it about the horizontal.
-    const direction = vec2(Math.cos(theta - Math.PI / 6), Math.sin(theta - Math.PI / 6));
-    return { origin: vec2(30, CENTRE.y - direction.y * 200 - 20), direction };
+    if (scene === 'slab') {
+      // The slab's entry face is vertical, so its normal is horizontal and the
+      // angle of incidence is simply the ray's tilt from the horizontal.
+      const direction = vec2(Math.cos(i), Math.sin(i));
+      return { origin: backOffToStage(SLAB_ENTRY, direction), direction };
+    }
+
+    // Prisms are turned to meet a fixed horizontal beam rather than the other
+    // way round — see `prismBody` — so the incident ray never moves.
+    const pivot = scene === 'recombination' ? RECOMBINATION_PIVOT : PRISM_PIVOT;
+    return { origin: vec2(20, pivot.y), direction: vec2(1, 0) };
+  }
+
+  /** True where white light has to be split into its colours to say anything useful. */
+  private get disperses(): boolean {
+    const scene = this.config.scene;
+    return scene === 'dispersion' || scene === 'recombination' || scene === 'raindrop';
   }
 
   /** One traced path per wavelength for the dispersing scenes, otherwise a single ray. */
-  private tracedRays(): { colour: string; trace: ReturnType<typeof traceRayThroughBody> }[] {
+  private tracedRays(): { colour: string; trace: TracedRay }[] {
     const { origin, direction } = this.incidentRay();
-    const disperses = this.config.scene === 'dispersion' || this.config.scene === 'recombination' || this.config.scene === 'raindrop';
 
-    if (!disperses) {
-      const body = this.bodyFor(this.config.scene, this.refractiveIndex);
-      return [{ colour: RAY_STROKE, trace: traceRayThroughBody(origin, direction, body, { rayLength: RAY_LENGTH }) }];
+    if (!this.disperses) {
+      const bodies = this.bodiesFor(this.config.scene, this.refractiveIndex);
+      return [{ colour: RAY_STROKE, trace: traceRayThroughBodies(origin, direction, bodies, { rayLength: RAY_LENGTH }) }];
     }
 
     return SPECTRUM.map((colour) => {
@@ -257,12 +451,13 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
       // leaves the spread far too wide, which pushes violet past the drop's
       // critical angle so it takes an extra internal bounce and leaves at a
       // fixed angle regardless of where the ray struck.
-      const cauchy = this.config.scene === 'raindrop' ? WATER_CAUCHY : CROWN_GLASS_CAUCHY;
-      const index = cauchyIndex(colour.wavelengthNm, cauchy.a, cauchy.b);
-      const body = this.bodyFor(this.config.scene === 'raindrop' ? 'raindrop' : 'prism', index);
+      const index =
+        this.config.scene === 'raindrop'
+          ? cauchyIndex(colour.wavelengthNm, WATER_CAUCHY.a, WATER_CAUCHY.b)
+          : prismIndexFor(colour.wavelengthNm);
       return {
         colour: colour.hex,
-        trace: traceRayThroughBody(origin, direction, body, {
+        trace: traceRayThroughBodies(origin, direction, this.bodiesFor(this.config.scene, index), {
           rayLength: RAY_LENGTH,
           // Follow the internally reflected ray — the one that comes back
           // towards an observer and makes a rainbow. See the option's note.
@@ -313,8 +508,9 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
       case 'raindrop':
         return `${this.config.title}: each colour leaves the drop at its own angle — that is why a rainbow has bands.`;
       case 'dispersion':
-      case 'recombination':
         return `${this.config.title}: violet is deviated most, red least — that spread is the spectrum.`;
+      case 'recombination':
+        return `${this.config.title}: the second prism undoes the first exactly — the deviation is ${state.deviationDeg.toFixed(1)}°, and white light comes out.`;
       default:
         return `${this.config.title}: deviated by ${state.deviationDeg.toFixed(1)}°.`;
     }
@@ -366,7 +562,7 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
           id: 'body-drop',
           cx: CENTRE.x,
           cy: CENTRE.y,
-          r: DROP.radius,
+          r: DROP_RADIUS,
           fill: GLASS_FILL,
           stroke: 'var(--border-strong)',
           strokeWidth: 1.5,
@@ -375,7 +571,7 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
           type: 'text',
           id: 'body-drop-label',
           x: CENTRE.x,
-          y: CENTRE.y + DROP.radius + 20,
+          y: CENTRE.y + DROP_RADIUS + 20,
           text: 'a single raindrop',
           fontSize: 11,
           fill: 'var(--text-tertiary)',
@@ -384,30 +580,46 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
       ];
     }
 
-    const vertices = scene === 'slab' ? SLAB_VERTICES : prismVertices(this.apexDeg);
-    const nodes: SceneNode[] = [
-      {
-        type: 'polygon',
-        id: 'body-outline',
-        points: vertices.map((v) => [v.x, v.y] as const),
-        fill: GLASS_FILL,
-        stroke: 'var(--border-strong)',
-        strokeWidth: 1.5,
-      },
-    ];
+    const glass = (id: string, vertices: readonly Vec2[]): SceneNode => ({
+      type: 'polygon',
+      id,
+      points: vertices.map((v) => [v.x, v.y] as const),
+      fill: GLASS_FILL,
+      stroke: 'var(--border-strong)',
+      strokeWidth: 1.5,
+    });
+
     if (scene === 'recombination') {
-      // The second prism, inverted, that puts the spectrum back together.
-      const mirrored = prismVertices(this.apexDeg).map((v) => vec2(v.x + 150, 2 * CENTRE.y - v.y));
-      nodes.push({
-        type: 'polygon',
-        id: 'body-outline-2',
-        points: mirrored.map((v) => [v.x, v.y] as const),
-        fill: GLASS_FILL,
-        stroke: 'var(--border-strong)',
-        strokeWidth: 1.5,
-      });
+      const { first, second } = this.recombinationPrisms();
+      return [
+        glass('body-outline', first),
+        glass('body-outline-2', second),
+        // Anchored to each prism's own apex, since the second one moves with
+        // the beam.
+        {
+          type: 'text',
+          id: 'body-label-first',
+          x: first[0]?.x ?? CENTRE.x,
+          y: (first[0]?.y ?? CENTRE.y) - 10,
+          text: 'splits it',
+          fontSize: 11,
+          fill: 'var(--text-tertiary)',
+          textAnchor: 'middle',
+        },
+        {
+          type: 'text',
+          id: 'body-label-second',
+          x: second[0]?.x ?? CENTRE.x,
+          y: (second[0]?.y ?? CENTRE.y) + 18,
+          text: 'puts it back together',
+          fontSize: 11,
+          fill: 'var(--text-tertiary)',
+          textAnchor: 'middle',
+        },
+      ];
     }
-    return nodes;
+
+    return [glass('body-outline', scene === 'slab' ? SLAB_VERTICES : this.prismBody(PRISM_PIVOT))];
   }
 
   /** The dashed normal at the point of incidence, which the angles are measured from. */
@@ -482,21 +694,81 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
     ];
   }
 
+  /**
+   * The stretches of the path where the light is still white — before it is
+   * split, and after it has been put back together.
+   *
+   * Drawing all seven colours over those stretches would stack them on top of
+   * one another and leave the white light of the demonstration looking like
+   * whichever colour happened to be painted last. That is exactly backwards:
+   * the point of both figures is that the light going in, and the light coming
+   * out of the second prism, is white.
+   */
+  private whiteBeams(traces: readonly { trace: TracedRay }[]): SceneNode[] {
+    if (!this.disperses) return [];
+    const nodes: SceneNode[] = [];
+
+    const first = traces[0]?.trace.points ?? [];
+    if (first.length >= 2) {
+      nodes.push(...whiteBeam('incident', [first[0] as Vec2, first[1] as Vec2]));
+    }
+
+    if (this.config.scene === 'recombination') {
+      // Every colour leaves the second prism parallel to the light that went
+      // in and within a pixel or so of every other colour, so they superpose
+      // into a single white beam. Averaging them is drawing that superposition,
+      // not hiding a spread: `deviation` reads ~0° for each colour separately.
+      const exits = traces
+        .map(({ trace }) => ({ point: trace.points[trace.points.length - 2], direction: trace.exitDirection }))
+        .filter((e): e is { point: Vec2; direction: Vec2 } => e.point !== undefined && e.direction !== null);
+      if (exits.length > 0) {
+        const mean = (pick: (e: { point: Vec2; direction: Vec2 }) => number) => exits.reduce((sum, e) => sum + pick(e), 0) / exits.length;
+        const start = vec2(mean((e) => e.point.x), mean((e) => e.point.y));
+        const heading = normalize(vec2(mean((e) => e.direction.x), mean((e) => e.direction.y)));
+        nodes.push(
+          ...whiteBeam('emergent', [start, vec2(start.x + heading.x * RAY_LENGTH, start.y + heading.y * RAY_LENGTH)]),
+          {
+            type: 'text',
+            id: 'emergent-label',
+            x: Math.min(start.x + 92, REFRACTION_STAGE.viewBoxWidth - 8),
+            y: start.y + heading.y * 92 - 12,
+            text: 'white light again',
+            fontSize: 11,
+            fill: 'var(--text-secondary)',
+            textAnchor: 'middle',
+          },
+        );
+      }
+    }
+    return nodes;
+  }
+
   getScene(_alpha: number): readonly SceneNode[] {
-    const rays: SceneNode[] = this.tracedRays().map(({ colour, trace }, index) => ({
-      type: 'polyline',
-      id: `ray-${index}`,
-      points: trace.points.map((p) => [p.x, p.y] as const),
-      fill: 'none',
-      stroke: colour,
-      strokeWidth: this.config.scene === 'dispersion' || this.config.scene === 'recombination' ? 1.8 : 2.2,
-    }));
+    const traces = this.tracedRays();
+    // Where a white beam is drawn instead, the coloured path is trimmed back so
+    // the two do not overlap: the colours exist only between the two prisms.
+    const from = this.disperses ? 1 : 0;
+    const trimTail = this.config.scene === 'recombination';
+
+    const rays: SceneNode[] = traces.map(({ colour, trace }, index) => {
+      // A ray that never escaped the glass has no tail to trim.
+      const to = trimTail && trace.exitDirection ? Math.max(from + 2, trace.points.length - 1) : trace.points.length;
+      return {
+        type: 'polyline',
+        id: `ray-${index}`,
+        points: trace.points.slice(from, to).map((p) => [p.x, p.y] as const),
+        fill: 'none',
+        stroke: colour,
+        strokeWidth: this.disperses ? 1.8 : 2.2,
+      };
+    });
 
     this.anchors.publishAll({ incidencePoint: { position: CENTRE } });
 
     return [
       group('refraction-body', this.bodyArtwork()),
       group('refraction-normal', this.normalLine()),
+      group('refraction-white', this.whiteBeams(traces)),
       group('refraction-rays', rays),
       group('refraction-coin', this.coinArtwork()),
     ];

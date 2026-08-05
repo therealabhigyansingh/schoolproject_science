@@ -173,3 +173,97 @@ describe('PlotBenchSim', () => {
     expect(JSON.stringify(curveRuns(sim))).not.toBe(before);
   });
 });
+
+describe('PlotBenchSim — an axis that follows the data', () => {
+  /** The same relation as the electricity bill: a product that sweeps decades. */
+  const bill = (grows: boolean): PlotBenchConfig => ({
+    id: `test-bill-${grows}`,
+    title: 'Cost',
+    x: { label: 'hours', min: 0, max: 12 },
+    y: { label: 'cost', min: 0, max: 900, grows },
+    curves: [
+      {
+        id: 'cost',
+        label: 'cost',
+        colour: '#000',
+        // watts/1000 × hours × 30 days × ₹8, as the real entry computes it.
+        evaluate: (hours, params) => ((typeof params.watts === 'number' ? params.watts : 1000) / 1000) * hours * 30 * 8,
+      },
+    ],
+    controls: [{ key: 'watts', label: 'W', min: 10, max: 2000, default: 1000, step: 10 }],
+  });
+
+  const plottedPoints = (sim: PlotBenchSim) => curveRuns(sim).reduce((total, run) => total + run.points.length, 0);
+
+  it('keeps a curve that would run off the top of a fixed axis', () => {
+    // Without this the graph goes blank above 900, which reads as a broken
+    // simulation rather than as a large number.
+    const fixed = new PlotBenchSim(bill(false));
+    const growing = new PlotBenchSim(bill(true));
+    fixed.params.set('watts', 2000);
+    growing.params.set('watts', 2000);
+    fixed.step(DT);
+    growing.step(DT);
+
+    expect(plottedPoints(fixed)).toBeLessThan(plottedPoints(growing) / 2);
+    expect(plottedPoints(growing)).toBeGreaterThan(200);
+  });
+
+  it('never shrinks below the configured axis, so a small value stays looking small', () => {
+    const sim = new PlotBenchSim(bill(true));
+    sim.params.set('watts', 10);
+    sim.step(DT);
+    const ys = curveRuns(sim).flatMap((run) => run.points.map(([, y]) => y));
+    // 10 W costs about ₹29 a month against an axis that stays at least 900
+    // tall, so the line has to hug the bottom rather than filling the frame.
+    expect(Math.min(...ys)).toBeGreaterThan(240);
+  });
+
+  it('relabels its ticks to match, rather than lying about the scale', () => {
+    const ticks = (sim: PlotBenchSim) =>
+      (sim.getScene(0).find((n) => n.id === 'plot-axes') as { children: readonly { id: string; text?: string }[] }).children
+        .filter((c) => c.id.startsWith('tick-y-'))
+        .map((c) => Number(c.text));
+
+    const sim = new PlotBenchSim(bill(true));
+    sim.params.set('watts', 2000);
+    sim.step(DT);
+    const labels = ticks(sim);
+    expect(Math.max(...labels)).toBeGreaterThan(900);
+
+    sim.params.set('watts', 10);
+    sim.step(DT);
+    expect(Math.max(...ticks(sim))).toBeLessThanOrEqual(Math.max(...labels));
+  });
+
+  it('leaves a fixed axis exactly where the config put it', () => {
+    const sim = new PlotBenchSim(linear);
+    sim.params.set('m', 2);
+    sim.step(DT);
+    for (const run of curveRuns(sim)) {
+      for (const [, y] of run.points) {
+        expect(y).toBeGreaterThanOrEqual(24);
+        expect(y).toBeLessThanOrEqual(260);
+      }
+    }
+  });
+
+  it('keeps every point inside the plot area, however the axis is scaled', () => {
+    for (const config of [bill(true), bill(false), linear, withPole]) {
+      const sim = new PlotBenchSim(config);
+      for (const watts of [10, 1000, 2000]) {
+        if (config.controls?.some((c) => c.key === 'watts')) sim.params.set('watts', watts);
+        sim.step(DT);
+        for (const run of curveRuns(sim)) {
+          for (const [x, y] of run.points) {
+            expect(x).toBeGreaterThanOrEqual(62);
+            expect(x).toBeLessThanOrEqual(448);
+            expect(y).toBeGreaterThanOrEqual(24);
+            expect(y).toBeLessThanOrEqual(260);
+          }
+        }
+      }
+    }
+    expect(PLOT_STAGE.viewBoxWidth).toBe(480);
+  });
+});

@@ -20,6 +20,18 @@ export interface PlotAxis {
   readonly max: number;
   /** Draw an emphasised line at zero — needed wherever the quantity is signed. */
   readonly zeroLine?: boolean;
+  /**
+   * Let the axis grow past `max` when the curves need the room (y axis only).
+   *
+   * Some relations sweep over orders of magnitude as their constants move —
+   * a monthly electricity bill runs from a few rupees to several thousand
+   * across the sliders — and no fixed axis can hold all of it. Without this
+   * the curve simply leaves the frame and the graph goes blank, which looks
+   * like a broken simulation rather than a large number. `max` stays the
+   * *smallest* the axis will be, so a curve near zero is never blown up to
+   * fill the frame and made to look bigger than it is.
+   */
+  readonly grows?: boolean;
 }
 
 export type PlotParams = Record<string, number | string>;

@@ -175,7 +175,10 @@ export const FORMULA_ENTRIES: Record<string, SimRegistryEntry> = {
       id: 'P-29',
       title: 'Resistance versus Length, Area and Material',
       x: { label: 'Length of wire', unit: 'm', min: 0, max: 10 },
-      y: { label: 'Resistance', unit: 'Ω', min: 0, max: 12 },
+      // Nichrome is sixty times copper, so the axis has to follow the choice of
+      // material — otherwise either nichrome runs off the top or copper lies
+      // flat along the bottom with nothing to read.
+      y: { label: 'Resistance', unit: 'Ω', min: 0, max: 0.5, grows: true },
       curves: [
         {
           id: 'r',
@@ -245,7 +248,9 @@ export const FORMULA_ENTRIES: Record<string, SimRegistryEntry> = {
       id: 'P-36',
       title: 'Electric Power and the Energy Bill',
       x: { label: 'Hours used per day', unit: 'h', min: 0, max: 12 },
-      y: { label: 'Cost per month', unit: '₹', min: 0, max: 900 },
+      // A 2 kW heater on an expensive tariff runs to five figures a month while
+      // a 10 W lamp costs a few rupees, so the axis has to follow the sliders.
+      y: { label: 'Cost per month', unit: '₹', min: 0, max: 900, grows: true },
       curves: [
         {
           id: 'cost',

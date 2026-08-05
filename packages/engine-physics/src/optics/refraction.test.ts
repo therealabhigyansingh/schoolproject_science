@@ -13,6 +13,7 @@ import {
   refractedAngle,
   refractiveIndexFromSpeed,
   relativeRefractiveIndex,
+  traceRayThroughBodies,
   traceRayThroughBody,
 } from './refraction.js';
 
@@ -227,14 +228,24 @@ describe('dispersion (NCERT Fig 10.5)', () => {
     }
   });
 
-  it('spreads the spectrum widely enough to see from the back of a room', () => {
+  it('disperses by about as much as real crown glass, which is not much', () => {
+    // Roughly 0.018 across the visible range, giving about a degree of spread
+    // through a prism. Deliberately *not* enough to see on a projector: making
+    // the spectrum legible is the drawing layer's job, and this constant has
+    // to stay honest so that anything computed from it stays honest too. See
+    // `DISPERSION_EXAGGERATION` in the refraction bench.
+    const red = cauchyIndex(700, CROWN_GLASS_CAUCHY.a, CROWN_GLASS_CAUCHY.b);
+    const violet = cauchyIndex(410, CROWN_GLASS_CAUCHY.a, CROWN_GLASS_CAUCHY.b);
+    expect(violet - red).toBeCloseTo(0.018, 3);
+
     const shot = (wavelength: number) =>
       traceRayThroughBody(PRISM_RAY.origin, PRISM_RAY.direction, {
         ...prism(),
         refractiveIndex: cauchyIndex(wavelength, CROWN_GLASS_CAUCHY.a, CROWN_GLASS_CAUCHY.b),
       });
     const spread = toDeg(shot(410).deviationRad - shot(700).deviationRad);
-    expect(spread).toBeGreaterThan(1.5);
+    expect(spread).toBeGreaterThan(0.5);
+    expect(spread).toBeLessThan(2);
   });
 
   it('lists the spectrum in wavelength order, red to violet', () => {
@@ -294,5 +305,77 @@ describe('apparent depth (NCERT §9.3.1)', () => {
 
   it('shortens more in a denser liquid', () => {
     expect(apparentDepth(10, REFRACTIVE_INDEX.diamond, 1)).toBeLessThan(apparentDepth(10, REFRACTIVE_INDEX.water, 1));
+  });
+});
+
+describe('circular bodies', () => {
+  const drop = (n: number) => ({ circle: { centre: vec2(200, 150), radius: 80 }, refractiveIndex: n });
+
+  it('passes an undeviated ray straight through the centre', () => {
+    // A ray along a diameter meets both surfaces along their normals, so it is
+    // not bent at either. Anything else means the normal is wrong.
+    const traced = traceRayThroughBody(vec2(20, 150), vec2(1, 0), drop(1.33), { rayLength: 200 });
+    expect(toDeg(traced.deviationRad)).toBeCloseTo(0, 6);
+    for (const point of traced.points) expect(point.y).toBeCloseTo(150, 6);
+  });
+
+  it('puts every surface point exactly on the circle, not on a chord', () => {
+    // The reason a raindrop is a circle rather than a many-sided polygon: a
+    // polygon's surface normal is out by up to half a facet, which at 72 sides
+    // is larger than the whole 2 degree spread of a rainbow.
+    const traced = traceRayThroughBody(vec2(20, 96), vec2(1, 0), drop(1.33), { rayLength: 300, internalReflectionsBeforeExit: 1 });
+    const surfacePoints = traced.points.slice(1, -1);
+    expect(surfacePoints.length).toBeGreaterThan(2);
+    for (const point of surfacePoints) {
+      expect(Math.hypot(point.x - 200, point.y - 150)).toBeCloseTo(80, 6);
+    }
+  });
+
+  it('misses cleanly when the ray passes outside', () => {
+    const traced = traceRayThroughBody(vec2(20, 20), vec2(1, 0), drop(1.33), { rayLength: 300 });
+    expect(traced.points).toHaveLength(2);
+    expect(traced.deviationRad).toBe(0);
+  });
+
+  it('bends the ray a little more for a denser drop', () => {
+    const shallow = traceRayThroughBody(vec2(20, 110), vec2(1, 0), drop(1.2), { rayLength: 300 });
+    const steep = traceRayThroughBody(vec2(20, 110), vec2(1, 0), drop(1.6), { rayLength: 300 });
+    expect(steep.deviationRad).toBeGreaterThan(shallow.deviationRad);
+  });
+});
+
+describe('traceRayThroughBodies — several pieces of glass in a row', () => {
+  const slabAt = (x: number, n: number) => ({
+    vertices: [vec2(x, 80), vec2(x + 60, 80), vec2(x + 60, 220), vec2(x, 220)],
+    refractiveIndex: n,
+  });
+
+  it('shifts twice through two slabs where one slab shifts once', () => {
+    const one = traceRayThroughBodies(vec2(20, 100), vec2(1, 0.4), [slabAt(120, 1.5)], { rayLength: 300 });
+    const two = traceRayThroughBodies(vec2(20, 100), vec2(1, 0.4), [slabAt(120, 1.5), slabAt(220, 1.5)], { rayLength: 300 });
+    expect(two.lateralShift).toBeGreaterThan(one.lateralShift * 1.8);
+    // Parallel faces throughout, so neither deviates the ray overall.
+    expect(toDeg(two.deviationRad)).toBeCloseTo(0, 4);
+  });
+
+  it('skips bodies the ray never reaches', () => {
+    const missed = { vertices: [vec2(120, 260), vec2(180, 260), vec2(180, 290), vec2(120, 290)], refractiveIndex: 1.5 };
+    const withMiss = traceRayThroughBodies(vec2(20, 100), vec2(1, 0), [missed, slabAt(220, 1.5)], { rayLength: 300 });
+    const without = traceRayThroughBodies(vec2(20, 100), vec2(1, 0), [slabAt(220, 1.5)], { rayLength: 300 });
+    expect(withMiss.points.length).toBe(without.points.length);
+  });
+
+  it('agrees with the single-body tracer when given one body', () => {
+    const single = traceRayThroughBody(vec2(20, 100), vec2(1, 0.3), slabAt(120, 1.5), { rayLength: 300 });
+    const chained = traceRayThroughBodies(vec2(20, 100), vec2(1, 0.3), [slabAt(120, 1.5)], { rayLength: 300 });
+    expect(chained.points.map((p) => [p.x, p.y])).toEqual(single.points.map((p) => [p.x, p.y]));
+    expect(chained.deviationRad).toBeCloseTo(single.deviationRad, 12);
+    expect(chained.lateralShift).toBeCloseTo(single.lateralShift, 12);
+  });
+
+  it('returns a straight line through no glass at all', () => {
+    const traced = traceRayThroughBodies(vec2(20, 100), vec2(1, 0), [], { rayLength: 300 });
+    expect(traced.points).toHaveLength(2);
+    expect(traced.deviationRad).toBe(0);
   });
 });

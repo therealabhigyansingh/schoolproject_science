@@ -97,8 +97,30 @@ export class PlotBenchSim extends SimulationEngine<ParamSchema, PlotBenchState> 
     return PLOT_AREA.x + ((x - min) / (max - min)) * PLOT_AREA.width;
   }
 
+  /**
+   * The y axis actually in use, which may be taller than the configured one.
+   * See `PlotAxis.grows`.
+   */
+  private yAxis(): { min: number; max: number } {
+    const { min, max, grows } = this.config.y;
+    if (!grows) return { min, max };
+
+    const params = this.plotParams();
+    let peak = max;
+    for (const curve of this.config.curves) {
+      for (let i = 0; i <= SAMPLES; i++) {
+        const x = this.config.x.min + ((this.config.x.max - this.config.x.min) * i) / SAMPLES;
+        const y = curve.evaluate(x, params);
+        if (y !== null && Number.isFinite(y)) peak = Math.max(peak, y);
+      }
+    }
+    // Round up to a tick boundary so the top of the axis carries a label.
+    const step = niceStep(peak - min, 5);
+    return { min, max: Math.ceil((peak - min) / step) * step + min };
+  }
+
   private toScreenY(y: number): number {
-    const { min, max } = this.config.y;
+    const { min, max } = this.yAxis();
     // Screen y grows downwards, so a larger value sits higher up.
     return PLOT_AREA.y + PLOT_AREA.height - ((y - min) / (max - min)) * PLOT_AREA.height;
   }
@@ -133,13 +155,14 @@ export class PlotBenchSim extends SimulationEngine<ParamSchema, PlotBenchState> 
   private sampleCurve(evaluate: (x: number, params: PlotParams) => number | null): (readonly [number, number])[][] {
     const params = this.plotParams();
     const { min, max } = this.config.x;
+    const yAxis = this.yAxis();
     const runs: (readonly [number, number])[][] = [];
     let run: (readonly [number, number])[] = [];
 
     for (let i = 0; i <= SAMPLES; i++) {
       const x = min + ((max - min) * i) / SAMPLES;
       const y = evaluate(x, params);
-      const visible = y !== null && Number.isFinite(y) && y >= this.config.y.min && y <= this.config.y.max;
+      const visible = y !== null && Number.isFinite(y) && y >= yAxis.min && y <= yAxis.max;
       if (!visible) {
         if (run.length > 1) runs.push(run);
         run = [];
@@ -167,7 +190,8 @@ export class PlotBenchSim extends SimulationEngine<ParamSchema, PlotBenchState> 
     ];
 
     const xStep = niceStep(this.config.x.max - this.config.x.min, 6);
-    const yStep = niceStep(this.config.y.max - this.config.y.min, 5);
+    const yAxis = this.yAxis();
+    const yStep = niceStep(yAxis.max - yAxis.min, 5);
 
     for (let v = Math.ceil(this.config.x.min / xStep) * xStep; v <= this.config.x.max + 1e-9; v += xStep) {
       const sx = this.toScreenX(v);
@@ -186,7 +210,7 @@ export class PlotBenchSim extends SimulationEngine<ParamSchema, PlotBenchState> 
       );
     }
 
-    for (let v = Math.ceil(this.config.y.min / yStep) * yStep; v <= this.config.y.max + 1e-9; v += yStep) {
+    for (let v = Math.ceil(yAxis.min / yStep) * yStep; v <= yAxis.max + 1e-9; v += yStep) {
       const sy = this.toScreenY(v);
       nodes.push(
         { type: 'line', id: `grid-y-${v.toFixed(4)}`, x1: PLOT_AREA.x, y1: sy, x2: PLOT_AREA.x + PLOT_AREA.width, y2: sy, stroke: 'var(--border-subtle, #e5e7eb)', strokeWidth: 0.8 },
@@ -207,7 +231,7 @@ export class PlotBenchSim extends SimulationEngine<ParamSchema, PlotBenchState> 
       const sx = this.toScreenX(0);
       nodes.push({ type: 'line', id: 'axis-zero-x', x1: sx, y1: PLOT_AREA.y, x2: sx, y2: PLOT_AREA.y + PLOT_AREA.height, stroke: 'var(--text-tertiary)', strokeWidth: 1.4 });
     }
-    if (this.config.y.zeroLine && this.config.y.min < 0 && this.config.y.max > 0) {
+    if (this.config.y.zeroLine && yAxis.min < 0 && yAxis.max > 0) {
       const sy = this.toScreenY(0);
       nodes.push({ type: 'line', id: 'axis-zero-y', x1: PLOT_AREA.x, y1: sy, x2: PLOT_AREA.x + PLOT_AREA.width, y2: sy, stroke: 'var(--text-tertiary)', strokeWidth: 1.4 });
     }
@@ -249,9 +273,10 @@ export class PlotBenchSim extends SimulationEngine<ParamSchema, PlotBenchState> 
       { type: 'line', id: 'cursor-line', x1: sx, y1: PLOT_AREA.y, x2: sx, y2: PLOT_AREA.y + PLOT_AREA.height, stroke: 'var(--brand-500, #2563eb)', strokeWidth: 1.4, strokeDasharray: '4 3' },
     ];
     const params = this.plotParams();
+    const yAxis = this.yAxis();
     this.config.curves.forEach((curve, index) => {
       const y = curve.evaluate(this.cursorX, params);
-      if (y === null || !Number.isFinite(y) || y < this.config.y.min || y > this.config.y.max) return;
+      if (y === null || !Number.isFinite(y) || y < yAxis.min || y > yAxis.max) return;
       nodes.push({ type: 'circle', id: `cursor-dot-${index}`, cx: sx, cy: this.toScreenY(y), r: 4, fill: curve.colour });
     });
     return nodes;

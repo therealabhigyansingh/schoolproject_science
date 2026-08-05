@@ -43,7 +43,8 @@ export function EyeBenchView({ config }: EyeBenchViewProps) {
         </Panel>
         <Panel title="Readouts">
           <Readout label="Sharp image?" value={sim.probes.getFormatted('focused') ?? '—'} />
-          <Readout label="Off the retina by" value={sim.probes.getFormatted('focusError') ?? '—'} unit="cm" />
+          <Readout label="Blur on the retina" value={sim.probes.getFormatted('blur') ?? '—'} unit="mm" />
+          <Readout label="Focus misses the retina by" value={sim.probes.getFormatted('focusError') ?? '—'} unit="mm" />
           <Readout label="Power needed" value={sim.probes.getFormatted('requiredPower') ?? '—'} unit="D" />
           <Readout label="Power available" value={sim.probes.getFormatted('availablePower') ?? '—'} unit="D" />
         </Panel>

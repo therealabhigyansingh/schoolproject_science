@@ -3,36 +3,48 @@ import type { EyeBenchConfig, EyeCondition } from './config.js';
 
 export const EYE_STAGE = { viewBoxWidth: 560, viewBoxHeight: 300 };
 
-/** Where the eye sits on the stage, and how big it is drawn. */
-const EYE = { lensX: 380, centreY: 150, radius: 74 };
+/**
+ * Where the eye sits on the stage. The retina is at a *fixed* place: what
+ * moves as the controls change is where the light comes to a focus, which is
+ * the thing every one of these entries is about.
+ */
+const EYE = { lensX: 322, centreY: 150, radius: 82, retinaX: 468 };
+
+/** Half the height of the drawn pupil, and so how far apart the two traced rays cross the lens. */
+const PUPIL_PX = 21;
 
 /**
- * Distance from the eye lens to the retina, in centimetres, for each
- * condition. A normal eye is about 2.5 cm; the two common defects are, at
- * root, an eyeball of the wrong length for its lens.
+ * Distance from the eye lens to the retina, in centimetres. The same in every
+ * one of these eyes: 2.5 cm is a normal eyeball, and none of the defects
+ * modelled here is a matter of length.
  */
-const RETINA_DISTANCE_CM: Record<EyeCondition, number> = {
-  normal: 2.5,
-  myopia: 2.75, // eyeball too long — distant images fall short of the retina
-  hypermetropia: 2.3, // eyeball too short — near images would fall behind it
-  presbyopia: 2.5, // normal length; the lens has simply lost its range
+const RETINA_DISTANCE_CM = 2.5;
+
+/**
+ * Power of the fully relaxed eye lens, in dioptres.
+ *
+ * This is where the defect lives. NCERT §10.2.1 gives two causes for
+ * short-sightedness — "excessive curvature of the eye lens" or "elongation of
+ * the eyeball" — and the two are optically equivalent: what matters is the
+ * lens power measured against the eyeball's length. Putting the defect in the
+ * lens is the version worth drawing, because then the retina stays put and the
+ * beam is seen falling short of it or reaching past it. Moving the retina
+ * instead hides the effect being demonstrated inside the anatomy.
+ *
+ * 40 D brings parallel light to a focus at 2.5 cm, so a 40 D lens on a 2.5 cm
+ * eyeball is emmetropic. 42 D converges too soon; 38 D not soon enough.
+ *
+ * The relaxed power must not be derived from the retina distance. Setting it
+ * to 1/(retina distance) would make every eye focus infinity onto its own
+ * retina by construction, and no eye could ever be short-sighted: the defect
+ * would be defined away.
+ */
+const RELAXED_LENS_POWER_D: Record<EyeCondition, number> = {
+  normal: 40,
+  myopia: 42, // over-converging: distant images fall short of the retina
+  hypermetropia: 38, // under-converging: near images would fall beyond it
+  presbyopia: 40, // a normal lens that has lost its range, not its strength
 };
-
-/**
- * Power of a fully relaxed eye lens, in dioptres — a property of the *lens*,
- * and the same in every one of these eyes.
- *
- * This must not be derived from the retina distance. Setting the relaxed power
- * to 1/(retina distance) would make every eye focus infinity exactly onto its
- * own retina by construction, so no eye could ever be short-sighted: the
- * defect would be defined away. A myopic eye's trouble is precisely that its
- * normal lens is too powerful for its over-long eyeball, and a lens cannot
- * relax below its relaxed state to compensate.
- *
- * 40 D focuses infinity at 2.5 cm, the normal eyeball length, which is what
- * makes `normal` come out emmetropic and the other two come out defective.
- */
-const RELAXED_LENS_POWER_D = 40;
 
 /** How much the eye can add to its own lens power by accommodating, in dioptres. */
 const ACCOMMODATION_RANGE: Record<EyeCondition, number> = {
@@ -42,8 +54,33 @@ const ACCOMMODATION_RANGE: Record<EyeCondition, number> = {
   presbyopia: 1, // the whole defect: the ciliary muscle can no longer do much
 };
 
-/** Screen units per centimetre of image distance, exaggerated so the miss is visible. */
-const CM_TO_PX = 90;
+/**
+ * Diameter of the pupil in ordinary room light, in millimetres, and the
+ * angular size of the smallest blur the retina can tell from a point.
+ *
+ * Together these decide whether an image counts as sharp. A blur circle
+ * smaller than the eye's own resolution is a sharp image — there is nothing
+ * further to be gained by focusing better. Two arcminutes is about twice the
+ * finest detail a healthy eye resolves, which is roughly where defocus starts
+ * to be noticeable rather than merely measurable.
+ *
+ * These two numbers together imply a tolerance of about a fifth of a dioptre,
+ * which is why spectacles are prescribed in quarter-dioptre steps. Comparing
+ * image distances against a made-up threshold in centimetres instead gets the
+ * same kind of answer for none of these reasons, and cannot say *how* blurred.
+ */
+const PUPIL_DIAMETER_MM = 3;
+const RESOLVABLE_BLUR_ARCMIN = 2;
+
+/**
+ * Screen units per centimetre by which the image misses the retina.
+ *
+ * Heavily exaggerated, because the misses are fractions of a millimetre on an
+ * eyeball 25 mm long: drawn to scale the crossing point would sit inside the
+ * line width of the retina in every one of these conditions. Only the error is
+ * stretched — the retina and the lens stay where the anatomy puts them.
+ */
+const FOCUS_ERROR_PX_PER_CM = 320;
 
 export interface EyeBenchState {
   readonly objectDistanceCm: number;
@@ -52,6 +89,10 @@ export interface EyeBenchState {
   readonly imageDistanceCm: number;
   readonly retinaDistanceCm: number;
   readonly focusErrorCm: number;
+  /** Power available minus power needed. Positive means the image forms in front of the retina. */
+  readonly defocusD: number;
+  /** Diameter of the patch one point of the object spreads into on the retina, in millimetres. */
+  readonly blurDiameterMm: number;
   readonly focused: boolean;
 }
 
@@ -96,9 +137,16 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
     this.probes.register({
       id: 'focusError',
       label: 'Image lands off the retina by',
-      unit: 'cm',
-      format: (v: number) => Math.abs(v).toFixed(3),
+      unit: 'mm',
+      format: (v: number) => (Number.isFinite(v) ? Math.abs(v * 10).toFixed(2) : '∞'),
       read: (state) => state.focusErrorCm,
+    });
+    this.probes.register({
+      id: 'blur',
+      label: 'Blur on the retina',
+      unit: 'mm',
+      format: (v: number) => (Number.isFinite(v) ? v.toFixed(3) : '∞'),
+      read: (state) => state.blurDiameterMm,
     });
     this.probes.register({
       id: 'requiredPower',
@@ -131,18 +179,19 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
   }
 
   private get retinaDistanceCm(): number {
-    return RETINA_DISTANCE_CM[this.config.condition];
+    return RETINA_DISTANCE_CM;
   }
 
   /**
-   * The eye's own lens power, in dioptres.
+   * The range of power the eye's own lens can take, in dioptres.
    *
-   * A relaxed eye is focused on infinity, needing 1/retinaDistance. It can add
-   * up to `ACCOMMODATION_RANGE` more by tightening the ciliary muscle — which
-   * is exactly what accommodation is, and what fails in presbyopia.
+   * It can add up to `ACCOMMODATION_RANGE` above its relaxed power by
+   * tightening the ciliary muscle — which is exactly what accommodation is,
+   * and what fails in presbyopia. It cannot go *below* relaxed, which is why a
+   * short-sighted eye cannot simply un-focus its way out of the problem.
    */
   private eyePowerRange(): { relaxed: number; maximum: number } {
-    const relaxed = RELAXED_LENS_POWER_D;
+    const relaxed = RELAXED_LENS_POWER_D[this.config.condition];
     const canAccommodate = this.config.allowAccommodation !== false;
     return { relaxed, maximum: relaxed + (canAccommodate ? ACCOMMODATION_RANGE[this.config.condition] : 0) };
   }
@@ -170,6 +219,18 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
     const imageDistanceCm = Math.abs(inverseV) < 1e-9 ? Number.POSITIVE_INFINITY : (1 / inverseV) * 100;
     const focusError = Number.isFinite(imageDistanceCm) ? imageDistanceCm - this.retinaDistanceCm : Number.POSITIVE_INFINITY;
 
+    // Defocus, in dioptres: how much power the eye has beyond what this object
+    // needs. It is the difference of the two reciprocals of image distance, and
+    // the `1/u` terms cancel, so it is simply available minus needed.
+    const defocus = totalPower - requiredPower;
+
+    // The cone of light from the pupil is still this wide when it reaches the
+    // retina, so one point of the object spreads into a patch this size:
+    // pupil × defocus × retina distance. Sharp means that patch is smaller than
+    // the finest thing the retina could have resolved anyway.
+    const blurDiameterMm = PUPIL_DIAMETER_MM * Math.abs(defocus) * retinaM;
+    const resolvableMm = (RESOLVABLE_BLUR_ARCMIN / 60) * (Math.PI / 180) * retinaM * 1000;
+
     return {
       objectDistanceCm: this.objectDistanceCm,
       requiredPowerD: requiredPower,
@@ -177,24 +238,26 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
       imageDistanceCm,
       retinaDistanceCm: this.retinaDistanceCm,
       focusErrorCm: focusError,
-      // A tenth of a millimetre of retina is about the limit of what reads as sharp.
-      focused: Number.isFinite(focusError) && Math.abs(focusError) < 0.01,
+      defocusD: defocus,
+      blurDiameterMm,
+      focused: blurDiameterMm <= resolvableMm,
     };
   }
 
   override describeState(): string {
     const state = this.getState();
     if (state.focused) return `${this.config.title}: the image falls on the retina — the object is seen sharply.`;
-    const where = state.focusErrorCm < 0 ? 'in front of' : 'behind';
-    return `${this.config.title}: the image falls ${Math.abs(state.focusErrorCm).toFixed(3)} cm ${where} the retina, so it looks blurred.`;
+    const where = state.defocusD > 0 ? 'in front of' : 'behind';
+    const missMm = Number.isFinite(state.focusErrorCm) ? `${Math.abs(state.focusErrorCm * 10).toFixed(2)} mm ` : '';
+    return `${this.config.title}: the light comes to a focus ${missMm}${where} the retina, spreading each point into a ${state.blurDiameterMm.toFixed(2)} mm patch — so it looks blurred.`;
   }
 
   /** The eyeball, with the parts the syllabus names. */
   private anatomy(): SceneNode[] {
     if (this.config.showAnatomy === false) return [];
-    const { lensX, centreY, radius } = EYE;
+    const { lensX, centreY, radius, retinaX } = EYE;
     const nodes: SceneNode[] = [
-      { type: 'circle', id: 'eye-ball', cx: lensX + radius * 0.55, cy: centreY, r: radius, fill: 'var(--surface-raised)', stroke: 'var(--border-strong)', strokeWidth: 2 },
+      { type: 'circle', id: 'eye-ball', cx: retinaX - radius, cy: centreY, r: radius, fill: 'var(--surface-raised)', stroke: 'var(--border-strong)', strokeWidth: 2 },
       // Cornea: the bulge at the front.
       {
         type: 'path',
@@ -219,16 +282,16 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
       // Iris, above and below the pupil.
       { type: 'line', id: 'eye-iris-top', x1: lensX - 4, y1: centreY - 44, x2: lensX - 4, y2: centreY - 30, stroke: 'var(--sci-conductor)', strokeWidth: 4 },
       { type: 'line', id: 'eye-iris-bottom', x1: lensX - 4, y1: centreY + 30, x2: lensX - 4, y2: centreY + 44, stroke: 'var(--sci-conductor)', strokeWidth: 4 },
-      // Retina: the back inner surface.
+      // Retina: the back inner surface, and always in the same place.
       {
         type: 'path',
         id: 'eye-retina',
-        d: `M ${lensX + this.retinaDistanceCm * CM_TO_PX} ${centreY - 52} Q ${lensX + this.retinaDistanceCm * CM_TO_PX + 22} ${centreY} ${lensX + this.retinaDistanceCm * CM_TO_PX} ${centreY + 52}`,
+        d: `M ${retinaX - 8} ${centreY - 56} Q ${retinaX + 14} ${centreY} ${retinaX - 8} ${centreY + 56}`,
         stroke: 'var(--sci-positive-charge)',
         strokeWidth: 3,
         fill: 'none',
       },
-      { type: 'line', id: 'eye-optic-nerve', x1: lensX + radius * 1.55, y1: centreY + 26, x2: lensX + radius * 1.9, y2: centreY + 46, stroke: 'var(--sci-conductor)', strokeWidth: 5 },
+      { type: 'line', id: 'eye-optic-nerve', x1: retinaX - 4, y1: centreY + 42, x2: retinaX + 26, y2: centreY + 62, stroke: 'var(--sci-conductor)', strokeWidth: 5 },
     ];
 
     const label = (id: string, x: number, y: number, text: string, anchor: 'start' | 'middle' | 'end' = 'middle'): SceneNode => ({
@@ -246,26 +309,36 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
       label('label-cornea', lensX - 34, centreY - 44, 'cornea', 'end'),
       label('label-lens', lensX, centreY - 56, 'lens'),
       label('label-iris', lensX - 12, centreY + 60, 'iris', 'end'),
-      label('label-retina', lensX + this.retinaDistanceCm * CM_TO_PX + 30, centreY - 58, 'retina', 'start'),
-      label('label-optic-nerve', lensX + radius * 1.95, centreY + 56, 'optic nerve', 'start'),
+      label('label-retina', retinaX + 18, centreY - 62, 'retina', 'start'),
+      label('label-optic-nerve', retinaX + 30, centreY + 72, 'optic nerve', 'start'),
     );
     return nodes;
   }
 
   /**
-   * Two rays from the top of the object, converging where the image forms.
-   * Whether that point is on the retina is the whole demonstration, so the
-   * rays are drawn to their actual crossing rather than forced onto it.
+   * Two rays from the top of the object, converging where the image actually
+   * forms.
+   *
+   * The retina does not move; the crossing point does. A short-sighted eye
+   * brings the light together in front of the retina, after which it spreads
+   * out again and arrives as a patch; a long-sighted one is still converging
+   * when it gets there and would not cross until beyond the back of the eye.
+   * Either way the beam is drawn all the way to the retina, because the patch
+   * it lands in *is* the blur.
    */
   private rays(): SceneNode[] {
     const state = this.getState();
-    const { lensX, centreY } = EYE;
+    const { lensX, centreY, retinaX } = EYE;
     const objectX = 40;
     const objectTop = centreY - 46;
 
-    const imagePx = Number.isFinite(state.imageDistanceCm) ? state.imageDistanceCm * CM_TO_PX : 4000;
-    const focusX = lensX + imagePx;
-    const focusY = centreY + 20;
+    // Only the *miss* is scaled up. Anchoring on the retina and exaggerating
+    // the error keeps the retina where the anatomy puts it, and still makes a
+    // fifth of a millimetre visible from the back of a classroom.
+    const focusX = Number.isFinite(state.focusErrorCm)
+      ? Math.min(EYE_STAGE.viewBoxWidth - 18, Math.max(lensX + 44, retinaX + state.focusErrorCm * FOCUS_ERROR_PX_PER_CM))
+      : EYE_STAGE.viewBoxWidth - 18;
+    const focusY = centreY + 22;
 
     const nodes: SceneNode[] = [
       // The object being looked at.
@@ -292,33 +365,86 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
       },
     ];
 
-    for (const [index, offset] of [-18, 18].entries()) {
+    // Where each ray crosses the retina, by running the post-lens direction on
+    // to the retina plane. The two land either side of the image point, and
+    // what separates them is the blur.
+    const toRetina = (offset: number): number => {
+      const fromLens = centreY + offset;
+      const t = (retinaX - lensX) / (focusX - lensX);
+      return fromLens + t * (focusY - fromLens);
+    };
+
+    for (const [index, offset] of [-PUPIL_PX, PUPIL_PX].entries()) {
+      const throughLens: [number, number] = [lensX, centreY + offset];
+      const onRetina: [number, number] = [retinaX, toRetina(offset)];
+      const crossing: [number, number] = [focusX, focusY];
       nodes.push({
         type: 'polyline',
         id: `ray-${index}`,
-        points: [
-          [objectX, objectTop],
-          [lensX, centreY + offset],
-          [Math.min(focusX, EYE_STAGE.viewBoxWidth + 40), focusY],
-        ],
+        // Converging short of the retina means the beam crosses and opens out
+        // again before it gets there, so the crossing is a corner in the path.
+        points: focusX < retinaX ? [[objectX, objectTop], throughLens, crossing, onRetina] : [[objectX, objectTop], throughLens, onRetina],
         fill: 'none',
         stroke: 'var(--sci-light-ray)',
         strokeWidth: 2,
       });
+
+      // Past the retina the light has been absorbed, so where it *would* have
+      // met is drawn as a projection rather than as a ray.
+      if (focusX > retinaX + 1) {
+        nodes.push({
+          type: 'line',
+          id: `ray-${index}-beyond`,
+          x1: onRetina[0],
+          y1: onRetina[1],
+          x2: crossing[0],
+          y2: crossing[1],
+          stroke: 'var(--sci-light-ray)',
+          strokeWidth: 1.4,
+          strokeDasharray: '4 4',
+          opacity: 0.55,
+        });
+      }
     }
 
-    // Mark where the image actually lands.
-    if (Number.isFinite(state.imageDistanceCm) && focusX < EYE_STAGE.viewBoxWidth + 40) {
-      nodes.push({
+    // The patch the image lands in on the retina: the demonstration itself. It
+    // is the width of the drawn beam where it meets the retina, so it grows and
+    // shrinks with the drawn miss rather than with the physical blur — those
+    // differ by the same exaggeration applied to the miss. `blurDiameterMm`
+    // reports the real thing.
+    const top = toRetina(-PUPIL_PX);
+    const bottom = toRetina(PUPIL_PX);
+    nodes.push({
+      type: 'line',
+      id: 'retina-patch',
+      x1: retinaX,
+      y1: Math.min(top, bottom) - 1,
+      x2: retinaX,
+      y2: Math.max(top, bottom) + 1,
+      stroke: state.focused ? 'var(--sci-success)' : 'var(--sci-danger)',
+      strokeWidth: 6,
+    });
+
+    nodes.push(
+      {
         type: 'circle',
         id: 'focus-point',
         cx: focusX,
         cy: focusY,
-        r: state.focused ? 4 : 6,
+        r: 4,
         fill: state.focused ? 'var(--sci-success)' : 'var(--sci-danger)',
-        opacity: state.focused ? 1 : 0.75,
-      });
-    }
+      },
+      {
+        type: 'text',
+        id: 'focus-label',
+        x: focusX,
+        y: focusY + 20,
+        text: state.focused ? 'sharp on the retina' : focusX < retinaX ? 'focuses too soon' : 'would focus past the retina',
+        fontSize: 10.5,
+        fill: state.focused ? 'var(--sci-success)' : 'var(--sci-danger)',
+        textAnchor: focusX > EYE_STAGE.viewBoxWidth - 90 ? 'end' : 'middle',
+      },
+    );
     return nodes;
   }
 

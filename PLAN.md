@@ -633,6 +633,41 @@ Then, in the second physics pass, four more templates and a refraction subsystem
 
 **Physics is now 37 of 46 entries built.**
 
+A correctness pass over those four templates then found six things the tests as written had
+not been asking about. They are recorded here because each is the kind of error that looks
+right on screen:
+
+- **The recombination scene drew a second prism but never traced light through it.** The
+  tracer took one body. It now takes a chain (`traceRayThroughBodies`), and the second prism
+  is placed *in the beam* rather than at a fixed spot — a translation changes no angle, only
+  whether the light meets the glass. The deviation now reads 0.00° for every colour, which is
+  the claim Fig 10.6 makes.
+- **"Angle of incidence" was not the angle of incidence** for the prism and slab scenes — it
+  tilted the ray about the horizontal, so on a prism the reading was out by half the
+  refracting angle and `D = i + e − A` did not hold against the number on the slider. The
+  prism now *turns* to meet a fixed horizontal beam, as it does on a lab table.
+- **The raindrop was a 72-sided polygon.** Each facet quantises the surface normal by 2.5°,
+  which is larger than the whole 2° spread of a rainbow: adjacent colours landed on different
+  facets and left in directions a facet apart. The tracer now intersects circles exactly, and
+  red comes back at 42.4° and violet at 40.6° — the NCERT values, out of nothing but water's
+  refractive index.
+- **A motor's torque was `Math.abs`-ed unconditionally,** so a slip-ring motor looked as
+  though it worked perfectly well and the commutator had no reason to exist. The existing
+  test passed either way; it now has a counterpart asserting that the torque *does* reverse
+  without one.
+- **One toggle labelled "reverse the current" repainted the magnet as well,** so P-42's key
+  point — reverse both and the force is unchanged — could not be demonstrated. Split into
+  two toggles.
+- **Two plot entries drew curves off the top of a fixed axis** at their own default settings.
+  The y axis can now grow with the data (`PlotAxis.grows`), never shrinking below the
+  configured range so a small value still looks small.
+
+Where a picture genuinely has to be exaggerated to be visible, there is now exactly one named
+constant saying so: `DISPERSION_EXAGGERATION` for the prism spectrum, and
+`FOCUS_ERROR_PX_PER_CM` for how far the eye's image misses its retina. The optical constants
+themselves — including `CROWN_GLASS_CAUCHY`, which used to have the fudge baked into it — are
+real values.
+
 **Not yet built:** **anatomy viewer** and **process timeline** (§6.5–6.6) remain unbuilt.
 109 catalog entries are marked `planned`.
 

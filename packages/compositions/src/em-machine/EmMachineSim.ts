@@ -52,11 +52,17 @@ function buildSchema(config: EmMachineConfig): ParamSchema {
     };
   }
   if (config.allowReverse !== false) {
-    schema.reversed = {
-      kind: 'boolean',
-      label: config.kind === 'induction' ? 'Turn the magnet around' : 'Reverse the current',
-      default: false,
-    };
+    if (config.kind === 'induction') {
+      schema.reversed = { kind: 'boolean', label: 'Turn the magnet around', default: false };
+    } else {
+      // Two separate toggles, because the point of Fleming's left-hand rule is
+      // that reversing *either* the current or the field reverses the force
+      // while reversing both leaves it alone. One toggle doing both at once
+      // cannot show that, and one toggle that flips the drawn poles while only
+      // negating the current says two different things at the same time.
+      if (config.current) schema.reversed = { kind: 'boolean', label: 'Reverse the current', default: false };
+      schema.fieldReversed = { kind: 'boolean', label: 'Reverse the magnetic field', default: false };
+    }
   }
   return schema;
 }
@@ -105,6 +111,11 @@ export class EmMachineSim extends SimulationEngine<ParamSchema, EmMachineState> 
     return (this.params.getAll().reversed as boolean) ?? false;
   }
 
+  /** Which way the field points between the poles: +1 north on the left. */
+  private get fieldSign(): number {
+    return ((this.params.getAll().fieldReversed as boolean) ?? false) ? -1 : 1;
+  }
+
   private get ring(): RingKind {
     const chosen = this.params.getAll().ring;
     return (typeof chosen === 'string' ? (chosen as RingKind) : undefined) ?? this.config.ring ?? 'slip-ring';
@@ -134,7 +145,23 @@ export class EmMachineSim extends SimulationEngine<ParamSchema, EmMachineState> 
   private emfAt(angle: number): number {
     if (this.config.kind === 'induction') return this.inductionEmfAt(angle);
     const amplitude = this.field * this.num('turns', 1) * this.num('speed', 2);
-    const raw = amplitude * Math.sin(angle) * (this.reversed ? -1 : 1);
+    const raw = amplitude * Math.sin(angle) * this.fieldSign;
+    return this.ring === 'split-ring' ? Math.abs(raw) : raw;
+  }
+
+  /**
+   * Turning effect on the coil at a given phase.
+   *
+   * This is the whole argument for a commutator, so the sign has to be real.
+   * The two sides of the coil carry current in opposite directions, so they
+   * feel opposite forces and the pair twists; half a turn later each side has
+   * swapped ends and the twist would be the other way. A split ring reverses
+   * the current through the coil at exactly that moment, which is why the
+   * torque stays one-way — and why taking the magnitude unconditionally would
+   * make a slip-ring motor look like it worked just as well.
+   */
+  private torqueAt(angle: number): number {
+    const raw = this.field * this.fieldSign * this.current * Math.sin(angle);
     return this.ring === 'split-ring' ? Math.abs(raw) : raw;
   }
 
@@ -162,16 +189,18 @@ export class EmMachineSim extends SimulationEngine<ParamSchema, EmMachineState> 
     this.angle = (this.angle + rate * dt) % (Math.PI * 2);
   }
 
+  /** Signed force on the rod: positive is one way, negative the other. F = BIL. */
+  private get force(): number {
+    return this.field * this.fieldSign * this.current;
+  }
+
   protected getState(): EmMachineState {
-    // F = BIL, with L folded into the arbitrary scale.
-    const force = Math.abs(this.field * this.current);
     return {
       angleRad: this.angle,
       emf: this.emfAt(this.angle),
-      forceMagnitude: force,
-      // Torque on a coil goes as sin of the angle between the coil's plane
-      // and the field; a commutator keeps it one-way.
-      torque: Math.abs(force * Math.sin(this.angle)),
+      // F = BIL, with L folded into the arbitrary scale.
+      forceMagnitude: Math.abs(this.force),
+      torque: this.torqueAt(this.angle),
       magnetPosition: Math.sin(this.angle) * 110,
       ring: this.ring,
     };
@@ -188,10 +217,15 @@ export class EmMachineSim extends SimulationEngine<ParamSchema, EmMachineState> 
       case 'force-on-conductor':
         return `${this.config.title}: the conductor is pushed with a force of ${state.forceMagnitude.toFixed(2)} N, at right angles to both the current and the field.`;
       case 'motor':
-        return `${this.config.title}: the commutator reverses the current every half turn, so the coil keeps turning the same way.`;
+        return state.ring === 'split-ring'
+          ? `${this.config.title}: the commutator reverses the current every half turn, so the turning effect never changes sign and the coil keeps going.`
+          : `${this.config.title}: with slip rings the turning effect reverses every half turn — the coil would swing back and forth instead of turning.`;
       case 'induction':
-        return state.emf > 0.01
-          ? `${this.config.title}: the magnet is moving, so a current is induced.`
+        // The emf is negative on the way out and positive on the way in, so the
+        // test has to be on its size. Comparing the signed value would call
+        // half of every cycle "at rest" while the magnet was moving fastest.
+        return Math.abs(state.emf) > 0.01
+          ? `${this.config.title}: the magnet is moving, so a current is induced ${state.emf > 0 ? 'one way' : 'the other way'}.`
           : `${this.config.title}: the magnet is momentarily at rest — no change of flux, so no current.`;
       default:
         return `${this.config.title}: ${state.ring === 'split-ring' ? 'a split ring gives direct current' : 'slip rings give alternating current'}, ${state.emf.toFixed(2)} V right now.`;
@@ -200,7 +234,9 @@ export class EmMachineSim extends SimulationEngine<ParamSchema, EmMachineState> 
 
   /** Pole pieces and the field lines between them. */
   private fieldArtwork(): SceneNode[] {
-    const flip = this.reversed && this.config.kind !== 'induction';
+    // Only the field toggle swaps the poles. Reversing the current must leave
+    // the magnet exactly where it is, or the picture contradicts its own label.
+    const flip = this.fieldSign < 0;
     const nodes: SceneNode[] = [
       { type: 'rect', id: 'pole-left', x: FIELD.left - 46, y: FIELD.top, width: 40, height: FIELD.bottom - FIELD.top, fill: flip ? SOUTH : NORTH },
       { type: 'rect', id: 'pole-right', x: FIELD.right + 6, y: FIELD.top, width: 40, height: FIELD.bottom - FIELD.top, fill: flip ? NORTH : SOUTH },
@@ -269,13 +305,16 @@ export class EmMachineSim extends SimulationEngine<ParamSchema, EmMachineState> 
 
   /** A straight rod across the field, with the force it experiences. */
   private conductorArtwork(): SceneNode[] {
-    const force = this.field * this.current;
+    const force = this.force;
     // Fleming's left-hand rule: current to the right in a field pointing
     // right-to-left gives a force out of that plane; drawn here as vertical.
-    const displacement = Math.sin(this.angle) * 18;
-    const y = FIELD.centreY + displacement;
     const arrowLength = Math.min(60, Math.abs(force) * 14);
     const direction = force >= 0 ? -1 : 1;
+    // Activity 12.7 hangs the rod on wires and switches the current on: it
+    // swings aside and stays there. So the rod sits displaced along the force,
+    // by an amount that grows with it — it does not oscillate, because nothing
+    // here is oscillating.
+    const y = FIELD.centreY + direction * Math.min(22, Math.abs(force) * 5);
 
     const nodes: SceneNode[] = [
       { type: 'line', id: 'rod', x1: FIELD.left + 10, y1: y, x2: FIELD.right - 10, y2: y, stroke: METAL, strokeWidth: 6 },
@@ -340,9 +379,28 @@ export class EmMachineSim extends SimulationEngine<ParamSchema, EmMachineState> 
     if (this.config.kind === 'force-on-conductor' || this.config.kind === 'induction') return [];
     const y = FIELD.bottom - 4;
     const split = this.ring === 'split-ring';
+    const r = 12;
+
+    // A split ring is one ring cut into two halves with insulating gaps; slip
+    // rings are two continuous rings. Drawing both as plain circles leaves the
+    // label as the only thing telling them apart, which is the one detail these
+    // two entries turn on.
+    const ring = (id: string, cx: number): SceneNode =>
+      split
+        ? {
+            type: 'path',
+            id,
+            d: `M ${cx} ${y - r} A ${r} ${r} 0 0 1 ${cx} ${y + r} M ${cx} ${y + r} A ${r} ${r} 0 0 1 ${cx} ${y - r}`,
+            fill: 'none',
+            stroke: METAL,
+            strokeWidth: 4,
+            strokeDasharray: '15 4',
+          }
+        : { type: 'circle', id, cx, cy: y, r, fill: 'none', stroke: METAL, strokeWidth: 4 };
+
     return [
-      { type: 'circle', id: 'ring-left', cx: FIELD.centreX - 16, cy: y, r: 12, fill: 'none', stroke: METAL, strokeWidth: 4 },
-      { type: 'circle', id: 'ring-right', cx: FIELD.centreX + 16, cy: y, r: 12, fill: 'none', stroke: METAL, strokeWidth: 4 },
+      ring('ring-left', FIELD.centreX - 16),
+      ring('ring-right', FIELD.centreX + 16),
       { type: 'rect', id: 'brush-left', x: FIELD.centreX - 40, y: y - 5, width: 12, height: 10, fill: 'var(--sci-circuit-wire)' },
       { type: 'rect', id: 'brush-right', x: FIELD.centreX + 28, y: y - 5, width: 12, height: 10, fill: 'var(--sci-circuit-wire)' },
       {
@@ -425,19 +483,38 @@ export class EmMachineSim extends SimulationEngine<ParamSchema, EmMachineState> 
   }
 
   /**
-   * The output waveform, plotted from the emf over one and a half turns up to
-   * the present. Computed from the phase rather than accumulated in a buffer,
-   * so it is exactly reproducible and needs no history to reset.
+   * What the trace plots: the turning effect for a motor, the induced emf for
+   * everything else. A motor's output is not a voltage, and plotting one for it
+   * would put a curve under the picture that answers no question the entry
+   * asks — whereas its torque reversing, or not, is the entry's whole subject.
+   */
+  private traceValueAt(angle: number): number {
+    return this.config.kind === 'motor' ? this.torqueAt(angle) : this.emfAt(angle);
+  }
+
+  /**
+   * The waveform, plotted over one and a half turns up to the present.
+   * Computed from the phase rather than accumulated in a buffer, so it is
+   * exactly reproducible and needs no history to reset.
+   *
+   * Scaled to the largest value the quantity actually reaches over a whole
+   * cycle. The induced emf of the moving-magnet experiment is a differentiated
+   * Gaussian rather than a sine, and peaks a couple of orders of magnitude away
+   * from `B N v`; assuming the sine's amplitude sent that trace far outside its
+   * own frame.
    */
   private waveform(): SceneNode[] {
     if (this.config.kind === 'force-on-conductor') return [];
     const samples = 160;
     const span = Math.PI * 3;
-    const amplitude = Math.max(0.4, this.field * this.num('turns', 1) * this.num('speed', 2));
+
+    let amplitude = 1e-6;
+    for (let i = 0; i < 96; i++) amplitude = Math.max(amplitude, Math.abs(this.traceValueAt((i / 96) * Math.PI * 2)));
+
     const points: (readonly [number, number])[] = [];
     for (let i = 0; i <= samples; i++) {
       const phase = this.angle - span + (span * i) / samples;
-      const value = this.emfAt(phase);
+      const value = this.traceValueAt(phase);
       const x = TRACE.x + (TRACE.width * i) / samples;
       const y = TRACE.y + TRACE.height / 2 - (value / amplitude) * (TRACE.height / 2 - 4);
       points.push([x, y] as const);
@@ -452,7 +529,12 @@ export class EmMachineSim extends SimulationEngine<ParamSchema, EmMachineState> 
         id: 'trace-label',
         x: TRACE.x + TRACE.width / 2,
         y: TRACE.y + TRACE.height + 16,
-        text: this.config.kind === 'induction' ? 'induced current against time' : 'output against time',
+        text:
+          this.config.kind === 'induction'
+            ? 'induced current against time'
+            : this.config.kind === 'motor'
+              ? 'turning effect against time'
+              : 'output against time',
         fontSize: 11,
         fill: 'var(--text-tertiary)',
         textAnchor: 'middle',

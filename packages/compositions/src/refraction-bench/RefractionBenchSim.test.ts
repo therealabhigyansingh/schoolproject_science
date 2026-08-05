@@ -79,6 +79,39 @@ describe('RefractionBenchSim — glass slab (P-07)', () => {
     sim.step(DT);
     expect(sim.describeState()).toContain('parallel');
   });
+
+  it('really does emerge parallel, at every angle and every density', () => {
+    // Zero deviation is the claim of Activity 9.11. It also catches the ray
+    // running out of glass and striking the base instead of the far face,
+    // which turns the demonstration into an internal reflection and makes the
+    // lateral shift meaningless.
+    const sim = make('slab');
+    for (const n of [1.3, 1.52, 2.0]) {
+      for (const incidence of [0, 20, 40, 60, 70]) {
+        sim.params.set('refractiveIndex', n);
+        sim.params.set('incidence', incidence);
+        sim.step(DT);
+        expect(sim.probes.getLatest<number>('deviation')).toBeCloseTo(0, 3);
+        expect(rayPolylines(sim)[0]?.points).toHaveLength(4);
+      }
+    }
+  });
+
+  it('bends the ray inside the glass by exactly the angle Snell predicts', () => {
+    // Confirms the slider is the true angle of incidence: the traced path
+    // inside the glass has to make the reported angle of refraction with the
+    // face normal, which here is the horizontal.
+    const sim = make('slab');
+    for (const incidence of [10, 30, 50, 70]) {
+      sim.params.set('incidence', incidence);
+      sim.step(DT);
+      const points = rayPolylines(sim)[0]?.points as readonly (readonly [number, number])[];
+      const [ax, ay] = points[1] as readonly [number, number];
+      const [bx, by] = points[2] as readonly [number, number];
+      const inside = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
+      expect(inside).toBeCloseTo(sim.probes.getLatest<number>('refracted') as number, 6);
+    }
+  });
 });
 
 describe('RefractionBenchSim — flat interface (P-08)', () => {
@@ -136,6 +169,28 @@ describe('RefractionBenchSim — prism (P-19)', () => {
     sim.step(DT);
     expect(sim.probes.getLatest<number>('deviation')).toBeGreaterThan(narrow);
   });
+
+  it('obeys D = i + e − A against the number on the slider', () => {
+    // The control is labelled "angle of incidence", so it has to *be* the angle
+    // of incidence at the first face — not the ray's tilt on screen. Those
+    // differ by half the refracting angle, which would put the traced deviation
+    // several degrees away from the textbook relation at every setting.
+    const n = 1.52;
+    const sim = make('prism');
+    sim.params.set('refractiveIndex', n);
+    for (const apex of [30, 40, 50]) {
+      for (const incidence of [25, 35, 45, 55]) {
+        sim.params.set('apexAngle', apex);
+        sim.params.set('incidence', incidence);
+        sim.step(DT);
+
+        const toRad = (deg: number) => (deg * Math.PI) / 180;
+        const r1 = (Math.asin(Math.sin(toRad(incidence)) / n) * 180) / Math.PI;
+        const e = (Math.asin(n * Math.sin(toRad(apex - r1))) * 180) / Math.PI;
+        expect(sim.probes.getLatest<number>('deviation')).toBeCloseTo(incidence + e - apex, 1);
+      }
+    }
+  });
 });
 
 describe('RefractionBenchSim — dispersion (P-20, P-21)', () => {
@@ -166,9 +221,81 @@ describe('RefractionBenchSim — dispersion (P-20, P-21)', () => {
     const recombination = make('recombination');
     dispersion.step(DT);
     recombination.step(DT);
-    const bodies = (sim: RefractionBenchSim) =>
-      (sim.getScene(0).find((n) => n.id === 'refraction-body') as { children: readonly unknown[] }).children.length;
-    expect(bodies(recombination)).toBeGreaterThan(bodies(dispersion));
+    const glass = (sim: RefractionBenchSim) =>
+      (sim.getScene(0).find((n) => n.id === 'refraction-body') as { children: readonly { type: string }[] }).children.filter(
+        (c) => c.type === 'polygon',
+      ).length;
+    expect(glass(dispersion)).toBe(1);
+    expect(glass(recombination)).toBe(2);
+  });
+
+  it('draws the light arriving as one white beam, not as seven stacked colours', () => {
+    // Seven coloured polylines painted over the same incident stretch render as
+    // whichever was drawn last, so the "white light in" of the demonstration
+    // would arrive looking violet.
+    for (const scene of ['dispersion', 'recombination', 'raindrop'] as RefractionScene[]) {
+      const sim = make(scene);
+      sim.step(DT);
+      const white = sim.getScene(0).find((n) => n.id === 'refraction-white') as { children: readonly { id: string }[] };
+      expect(white.children.map((c) => c.id)).toContain('white-incident-core');
+
+      // No coloured ray starts before the glass: they all begin at a surface.
+      const startXs = rayPolylines(sim).map((r) => (r.points[0] as readonly [number, number])[0]);
+      expect(Math.min(...startXs)).toBeGreaterThan(40);
+    }
+  });
+});
+
+describe('RefractionBenchSim — recombination (P-21)', () => {
+  const rangeOf = (sim: RefractionBenchSim, index: number) => {
+    const values = rayPolylines(sim).map((r) => (r.points[index] as readonly [number, number])[1]);
+    return Math.max(...values) - Math.min(...values);
+  };
+
+  it('sends every colour out parallel to the light that went in', () => {
+    // The two prisms are a half turn apart, so their faces are parallel in
+    // pairs and the second refraction undoes the first. Zero deviation is the
+    // whole claim of the experiment, and it has to hold for every colour, not
+    // just on average.
+    const sim = make('recombination');
+    for (const apex of [20, 30, 40, 44]) {
+      for (const incidence of [15, 30, 45, 60]) {
+        sim.params.set('apexAngle', apex);
+        sim.params.set('incidence', incidence);
+        sim.step(DT);
+        expect(sim.probes.getLatest<number>('deviation')).toBeCloseTo(0, 2);
+      }
+    }
+  });
+
+  it('spreads the colours between the prisms and closes them up again after', () => {
+    const sim = make('recombination');
+    sim.step(DT);
+    // Index 0 is the first prism's entry face, index 2 the second prism's.
+    expect(rangeOf(sim, 0)).toBeLessThan(0.5);
+    expect(rangeOf(sim, 2)).toBeGreaterThan(3);
+  });
+
+  it('puts a white beam back on the far side of the second prism', () => {
+    const sim = make('recombination');
+    sim.step(DT);
+    const white = sim.getScene(0).find((n) => n.id === 'refraction-white') as { children: readonly { id: string }[] };
+    expect(white.children.map((c) => c.id)).toContain('white-emergent-core');
+  });
+
+  it('carries every colour right through both prisms', () => {
+    // Four points: into the first prism, out of it, into the second, out of it.
+    // Three would mean a colour never reached the second prism at all, which is
+    // what happens if the second is pinned to a fixed spot.
+    const sim = make('recombination');
+    for (const apex of [20, 32, 44]) {
+      for (const incidence of [15, 35, 60]) {
+        sim.params.set('apexAngle', apex);
+        sim.params.set('incidence', incidence);
+        sim.step(DT);
+        for (const ray of rayPolylines(sim)) expect(ray.points).toHaveLength(4);
+      }
+    }
   });
 });
 
@@ -201,21 +328,44 @@ describe('RefractionBenchSim — apparent depth (P-09)', () => {
 });
 
 describe('RefractionBenchSim — stage', () => {
-  it('keeps the refracting body inside the viewBox for every apex angle', () => {
-    const sim = make('prism');
-    for (const apex of [20, 40, 60]) {
-      sim.params.set('apexAngle', apex);
-      sim.step(DT);
-      const body = sim.getScene(0).find((n) => n.id === 'refraction-body') as {
-        children: readonly { points?: readonly (readonly [number, number])[] }[];
-      };
-      for (const shape of body.children) {
-        for (const [x, y] of shape.points ?? []) {
-          expect(x).toBeGreaterThanOrEqual(0);
-          expect(x).toBeLessThanOrEqual(REFRACTION_STAGE.viewBoxWidth);
-          expect(y).toBeGreaterThanOrEqual(0);
-          expect(y).toBeLessThanOrEqual(REFRACTION_STAGE.viewBoxHeight);
-        }
+  const expectGlassOnStage = (sim: RefractionBenchSim) => {
+    const body = sim.getScene(0).find((n) => n.id === 'refraction-body') as {
+      children: readonly { points?: readonly (readonly [number, number])[] }[];
+    };
+    for (const shape of body.children) {
+      for (const [x, y] of shape.points ?? []) {
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(x).toBeLessThanOrEqual(REFRACTION_STAGE.viewBoxWidth);
+        expect(y).toBeGreaterThanOrEqual(0);
+        expect(y).toBeLessThanOrEqual(REFRACTION_STAGE.viewBoxHeight);
+      }
+    }
+  };
+
+  it('keeps the prism inside the viewBox however it is turned', () => {
+    // The prism rotates with the angle of incidence now, so both controls can
+    // push it off the stage rather than just one.
+    const sim = make('prism', { apexAngle: { min: 20, max: 65, default: 40 } } as Partial<RefractionBenchConfig>);
+    for (const apex of [20, 40, 55, 65]) {
+      for (const incidence of [5, 35, 55, 75]) {
+        sim.params.set('apexAngle', apex);
+        sim.params.set('incidence', incidence);
+        sim.step(DT);
+        expectGlassOnStage(sim);
+      }
+    }
+  });
+
+  it('keeps both recombination prisms inside the viewBox', () => {
+    // The second prism follows the beam, so where it lands depends on both
+    // controls at once.
+    const sim = make('recombination');
+    for (const apex of [20, 30, 40, 44]) {
+      for (const incidence of [15, 30, 45, 60]) {
+        sim.params.set('apexAngle', apex);
+        sim.params.set('incidence', incidence);
+        sim.step(DT);
+        expectGlassOnStage(sim);
       }
     }
   });
@@ -243,12 +393,13 @@ describe('RefractionBenchSim — raindrop (P-22)', () => {
   });
 
   it('reflects once inside the drop before the ray leaves', () => {
-    // Entry, one internal reflection, exit — five points including the
-    // incoming and outgoing tails. Without following the partially reflected
-    // ray it would be four, and there would be no rainbow at all.
+    // Entry, one internal reflection, exit, outgoing tail — four points. The
+    // incoming sunlight is not part of the coloured path because it is still
+    // white at that stage and is drawn as one white beam. Without following the
+    // partially reflected ray there would be three, and no rainbow at all.
     const sim = drop();
     sim.step(DT);
-    for (const ray of rayPolylines(sim)) expect(ray.points).toHaveLength(5);
+    for (const ray of rayPolylines(sim)) expect(ray.points).toHaveLength(4);
   });
 
   it('sends each colour back at a different angle', () => {
@@ -260,9 +411,57 @@ describe('RefractionBenchSim — raindrop (P-22)', () => {
     expect(Math.abs(red - violet)).toBeGreaterThan(1);
   });
 
-  it('returns light in the 35-50 degree band a rainbow occupies', () => {
+  it('puts red at 42° and violet at 40°, the angles NCERT §10.5 quotes', () => {
+    // The one place in the syllabus where dispersion produces a number a
+    // student can check. It follows from water's refractive index for each
+    // colour and nothing else, so nothing about the drop may be exaggerated
+    // for looks — and the drop has to be a real circle, since a 72-sided
+    // polygon quantises the surface normal by more than the whole 2° effect.
     const sim = drop();
-    for (const impact of [0.5, 0.7, 0.84, 0.95]) {
+    sim.params.set('impactParameter', 0.86);
+    sim.step(DT);
+    const rays = rayPolylines(sim);
+    expect(exitAngleDeg(rays[0]?.points as readonly (readonly [number, number])[])).toBeCloseTo(42.4, 0);
+    expect(exitAngleDeg(rays[6]?.points as readonly (readonly [number, number])[])).toBeCloseTo(40.6, 0);
+  });
+
+  it('orders the colours smoothly, red outermost, at every impact parameter', () => {
+    // Red is the least refracted, so it comes back at the largest angle at any
+    // impact parameter. A jump or a swap here means a colour has taken a
+    // different path through the drop than its neighbours — which is what a
+    // faceted drop does, and what makes the bands cross over.
+    const sim = drop();
+    for (let impact = 0.2; impact <= 0.94; impact += 0.02) {
+      sim.params.set('impactParameter', Number(impact.toFixed(2)));
+      sim.step(DT);
+      const angles = rayPolylines(sim).map((r) => exitAngleDeg(r.points));
+      for (let i = 1; i < angles.length; i++) {
+        expect(angles[i] as number).toBeLessThan(angles[i - 1] as number);
+        expect((angles[i - 1] as number) - (angles[i] as number)).toBeLessThan(1);
+      }
+    }
+  });
+
+  it('turns back on itself at the rainbow angle, which is why a bow is bright', () => {
+    // The returned angle is stationary near an impact parameter of 0.86: rays
+    // striking anywhere around there come back together. That concentration is
+    // the rainbow, and nothing sends light back at a larger angle.
+    const sim = drop();
+    const redAt = (impact: number) => {
+      sim.params.set('impactParameter', impact);
+      sim.step(DT);
+      return exitAngleDeg(rayPolylines(sim)[0]?.points as readonly (readonly [number, number])[]);
+    };
+    const peak = redAt(0.86);
+    expect(redAt(0.8)).toBeLessThan(peak);
+    expect(redAt(0.92)).toBeLessThan(peak);
+    // Stationary: a wide band of impact parameters returns nearly the same angle.
+    expect(peak - redAt(0.82)).toBeLessThan(0.6);
+  });
+
+  it('returns light in the band a rainbow occupies', () => {
+    const sim = drop();
+    for (const impact of [0.5, 0.7, 0.86, 0.95]) {
       sim.params.set('impactParameter', impact);
       sim.step(DT);
       for (const ray of rayPolylines(sim)) {

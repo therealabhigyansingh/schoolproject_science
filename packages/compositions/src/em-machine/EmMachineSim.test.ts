@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { EmMachineConfig, MachineKind } from './config.js';
+import type { EmMachineConfig, MachineKind, RingKind } from './config.js';
 import { EM_STAGE, EmMachineSim } from './EmMachineSim.js';
 
 const DT = 1 / 60;
@@ -92,20 +92,56 @@ describe('EmMachineSim — force on a conductor (P-42)', () => {
     expect(sim.probes.getLatest<number>('force')).toBe(0);
   });
 
+  const forceDirection = (sim: EmMachineSim): number => {
+    sim.step(DT);
+    const machine = sim.getScene(0).find((n) => n.id === 'em-machine') as { children: readonly { id: string; y1?: number; y2?: number }[] };
+    const shaft = machine.children.find((c) => c.id === 'force-shaft');
+    return Math.sign((shaft?.y2 as number) - (shaft?.y1 as number));
+  };
+
   it('draws the force arrow the other way when the current reverses', () => {
     const sim = make('force-on-conductor');
-    sim.step(DT);
-    const forward = sim.getScene(0).find((n) => n.id === 'em-machine') as { children: readonly { id: string; y2?: number; y1?: number }[] };
-    const forwardShaft = forward.children.find((c) => c.id === 'force-shaft');
+    const forward = forceDirection(sim);
+    sim.params.set('reversed', true);
+    expect(forceDirection(sim)).toBe(-forward);
+  });
+
+  it('draws it the other way when the field reverses instead', () => {
+    const sim = make('force-on-conductor');
+    const forward = forceDirection(sim);
+    sim.params.set('fieldReversed', true);
+    expect(forceDirection(sim)).toBe(-forward);
+  });
+
+  it('leaves it alone when both reverse — the half of the rule that is easy to miss', () => {
+    const sim = make('force-on-conductor');
+    const forward = forceDirection(sim);
+    sim.params.set('reversed', true);
+    sim.params.set('fieldReversed', true);
+    expect(forceDirection(sim)).toBe(forward);
+  });
+
+  it('swaps the drawn poles for the field toggle and not for the current one', () => {
+    // One toggle doing both at once cannot show the rule, and a toggle labelled
+    // "reverse the current" that repaints the magnet is telling the student
+    // something different from what it says.
+    const poles = (sim: EmMachineSim): string => {
+      sim.step(DT);
+      const field = sim.getScene(0).find((n) => n.id === 'em-field') as { children: readonly { id: string; text?: string }[] };
+      return field.children
+        .filter((c) => c.id.endsWith('-label'))
+        .map((c) => c.text)
+        .join('');
+    };
+    const sim = make('force-on-conductor');
+    const original = poles(sim);
+    expect(original).toBe('NS');
 
     sim.params.set('reversed', true);
-    sim.step(DT);
-    const reversed = sim.getScene(0).find((n) => n.id === 'em-machine') as { children: readonly { id: string; y2?: number; y1?: number }[] };
-    const reversedShaft = reversed.children.find((c) => c.id === 'force-shaft');
+    expect(poles(sim)).toBe(original);
 
-    const forwardDirection = Math.sign((forwardShaft?.y2 as number) - (forwardShaft?.y1 as number));
-    const reversedDirection = Math.sign((reversedShaft?.y2 as number) - (reversedShaft?.y1 as number));
-    expect(reversedDirection).toBe(-forwardDirection);
+    sim.params.set('fieldReversed', true);
+    expect(poles(sim)).toBe('SN');
   });
 });
 
@@ -166,6 +202,36 @@ describe('EmMachineSim — generator (P-45)', () => {
       expect(x).toBeLessThanOrEqual(EM_STAGE.viewBoxWidth);
       expect(y).toBeGreaterThanOrEqual(0);
       expect(y).toBeLessThanOrEqual(EM_STAGE.viewBoxHeight);
+    }
+  });
+});
+
+describe('EmMachineSim — the trace stays in its own frame', () => {
+  // The frame is 78 units tall. A trace scaled by the wrong amplitude still
+  // lands inside the *stage*, so checking the stage is not enough — the moving
+  // magnet's emf is a differentiated Gaussian and peaks a long way from the
+  // sine amplitude a rotating coil reaches.
+  it.each(['motor', 'induction', 'generator'] as MachineKind[])('%s', (kind) => {
+    const sim = make(kind, { allowRingChoice: true });
+    for (const speed of [0.5, 2, 4]) {
+      for (const field of [0.5, 3]) {
+        sim.params.set('speed', speed);
+        sim.params.set('field', field);
+        run(sim, 2);
+        for (const [, y] of trace(sim)) {
+          expect(y).toBeGreaterThanOrEqual(240);
+          expect(y).toBeLessThanOrEqual(318);
+        }
+      }
+    }
+  });
+
+  it('fills the frame rather than collapsing onto the zero line', () => {
+    for (const kind of ['motor', 'induction', 'generator'] as MachineKind[]) {
+      const sim = make(kind);
+      run(sim, 3);
+      const ys = trace(sim).map(([, y]) => y);
+      expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(40);
     }
   });
 });
@@ -235,12 +301,37 @@ describe('EmMachineSim — induction (P-44)', () => {
 });
 
 describe('EmMachineSim — motor (P-43)', () => {
-  it('keeps turning: the commutator stops the torque reversing', () => {
-    const sim = make('motor', { ring: 'split-ring' });
+  const torqueOverACycle = (ring: RingKind) => {
+    const sim = make('motor', { ring });
+    const values: number[] = [];
     for (let i = 0; i < 400; i++) {
       sim.step(DT);
-      expect(sim.probes.getLatest<number>('torque')).toBeGreaterThanOrEqual(0);
+      values.push(sim.probes.getLatest<number>('torque') as number);
     }
+    return values;
+  };
+
+  it('keeps turning: the commutator stops the torque reversing', () => {
+    expect(Math.min(...torqueOverACycle('split-ring'))).toBeGreaterThanOrEqual(0);
+  });
+
+  it('would reverse every half turn without one — which is why it needs one', () => {
+    // The counterpart the previous test is only interesting against. Taking the
+    // magnitude of the torque unconditionally makes a slip-ring motor look as
+    // though it worked perfectly well, and removes the reason a commutator
+    // exists at all.
+    const slipRing = torqueOverACycle('slip-ring');
+    expect(Math.min(...slipRing)).toBeLessThan(-0.1);
+    expect(Math.max(...slipRing)).toBeGreaterThan(0.1);
+  });
+
+  it('plots its turning effect, not a voltage it does not produce', () => {
+    const sim = make('motor', { ring: 'split-ring' });
+    run(sim, 1);
+    const label = (sim.getScene(0).find((n) => n.id === 'em-trace') as { children: readonly { id: string; text?: string }[] }).children.find(
+      (c) => c.id === 'trace-label',
+    );
+    expect(label?.text).toContain('turning effect');
   });
 
   it('draws the commutator and brushes', () => {

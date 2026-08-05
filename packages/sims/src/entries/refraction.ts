@@ -89,14 +89,16 @@ export const REFRACTION_ENTRIES: Record<string, SimRegistryEntry> = {
       id: 'P-22',
       title: 'Rainbow Formation in a Raindrop',
       scene: 'raindrop',
-      impactParameter: { min: 0.15, max: 0.97, default: 0.84, step: 0.01 },
-      hint: 'Move the ray up and down the drop. The angle it comes back at barely changes near the top — which is why the light piles up there and a rainbow appears at one particular angle.',
+      // 0.86 is the stationary point: the angle the ray returns at is at its
+      // greatest here and barely changes, which is what makes the bow.
+      impactParameter: { min: 0.15, max: 0.97, default: 0.86, step: 0.01 },
+      hint: 'Move the ray up and down the drop and watch the angle it comes back at. Around 0.86 it stops changing — light striking anywhere near there returns at the same angle, piles up, and that is the rainbow.',
     },
     explanation: {
       concept: 'A rainbow is sunlight refracted, dispersed, internally reflected and refracted again by millions of raindrops. Each drop sends every colour back at its own angle, and you see whichever colour happens to be aimed at your eye.',
       keyPoints: [
         'Light refracts and disperses as it enters the drop, reflects off the inside of the far surface, and disperses further as it leaves.',
-        'Red emerges at about 42° to the incoming sunlight and violet at about 40°, which is why red is on the outside of the bow.',
+        'Red comes back at about 42° to the incoming sunlight and violet at about 40°, which is why red is on the outside of the bow. Those two angles follow from nothing but water’s refractive index for each colour.',
         'The angle changes very little for rays striking near the top of the drop, so light concentrates there — that concentration is what makes the bow bright at one angle.',
         'A rainbow is always seen with your back to the sun, in the direction opposite it.',
         'The reflection inside the drop is a partial one, not total internal reflection — some light passes straight out of the back and is simply not part of the bow.',
@@ -137,8 +139,10 @@ export const REFRACTION_ENTRIES: Record<string, SimRegistryEntry> = {
       id: 'P-20',
       title: 'Dispersion of White Light',
       scene: 'dispersion',
-      incidence: { min: 5, max: 70, default: 35 },
-      apexAngle: { min: 20, max: 55, default: 40 },
+      // Kept clear of the corner where violet is totally internally reflected
+      // inside the prism and the spectrum comes out incomplete.
+      incidence: { min: 15, max: 60, default: 26 },
+      apexAngle: { min: 20, max: 44, default: 40 },
       hint: 'One ray of white light in, a spectrum out. Every colour follows exactly the same rule — they just have slightly different refractive indices.',
     },
     explanation: {
@@ -160,15 +164,16 @@ export const REFRACTION_ENTRIES: Record<string, SimRegistryEntry> = {
       id: 'P-21',
       title: 'Recombination of the Spectrum',
       scene: 'recombination',
-      incidence: { min: 5, max: 70, default: 35 },
-      apexAngle: { min: 20, max: 55, default: 40 },
-      hint: 'A second, inverted prism bends every colour back by the same amount the first one spread them — proving the prism was never adding colour.',
+      incidence: { min: 15, max: 60, default: 25 },
+      apexAngle: { min: 20, max: 44, default: 40 },
+      hint: 'A second, inverted prism bends every colour back by the same amount the first one spread them — proving the prism was never adding colour. Watch the angle of deviation: it reads zero.',
     },
     explanation: {
       concept: 'Newton showed that a second prism, placed the other way up, brings the separated colours back together into white light. This proves the colours come from the light itself, not from the glass.',
       keyPoints: [
         'The second prism is inverted, so it deviates every colour in the opposite direction to the first.',
         'Because it deviates violet most and red least — exactly as the first prism did — the spread is undone.',
+        'The two prisms together act as a rectangular glass slab: the emergent white beam is parallel to the beam that went in, and the angle of deviation reads zero.',
         'If the prism were creating the colours, a second prism would spread them further, not recombine them.',
         'This is the experiment that established that white light is a mixture, rather than a pure colour of its own.',
       ],

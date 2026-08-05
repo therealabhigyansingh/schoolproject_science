@@ -90,10 +90,9 @@ describe('EyeBenchSim — myopia (P-16)', () => {
   });
 
   it('still sees objects inside its far point without help', () => {
-    // This eye's retina sits at 2.75 cm against a 40 D relaxed lens, which
-    // puts its far point at about 27 cm. Anything nearer than that is sharp
-    // with no correction; anything beyond it is not — which is exactly what
-    // short-sightedness means.
+    // A 42 D relaxed lens on a 2.5 cm eyeball puts this eye's far point at
+    // 50 cm. Anything nearer than that is sharp with no correction; anything
+    // beyond it is not — which is exactly what short-sightedness means.
     const sim = make('myopia', config);
     sim.params.set('correctionPower', 0);
 
@@ -101,9 +100,20 @@ describe('EyeBenchSim — myopia (P-16)', () => {
     sim.step(DT);
     expect(focused(sim)).toBe(true);
 
-    sim.params.set('objectDistance', 60);
+    sim.params.set('objectDistance', 100);
     sim.step(DT);
     expect(focused(sim)).toBe(false);
+  });
+
+  it('is corrected by the lens whose focal length is the far point', () => {
+    // The textbook prescription: a far point at 50 cm needs f = −50 cm, which
+    // is −2 D. An eye whose defect lived in the length of its eyeball rather
+    // than the power of its lens would not produce a round number here.
+    const sim = make('myopia', config);
+    sim.params.set('objectDistance', 600);
+    sim.params.set('correctionPower', -2);
+    sim.step(DT);
+    expect(sim.probes.getLatest<number>('focusError')).toBeCloseTo(0, 6);
   });
 });
 
@@ -174,6 +184,108 @@ describe('EyeBenchSim — presbyopia (P-18)', () => {
   });
 });
 
+describe('EyeBenchSim — the eyeball is the same length in every condition', () => {
+  it('puts the retina in exactly the same place whatever the defect', () => {
+    // The defect being demonstrated is the power of the lens. If the retina
+    // moved instead, what a student would watch change is the anatomy rather
+    // than where the light goes.
+    const retinaPath = (condition: EyeCondition) => {
+      const sim = make(condition);
+      sim.step(DT);
+      const anatomy = sim.getScene(0).find((n) => n.id === 'eye-anatomy') as { children: readonly { id: string; d?: string }[] };
+      return anatomy.children.find((c) => c.id === 'eye-retina')?.d;
+    };
+    const normal = retinaPath('normal');
+    expect(normal).toBeDefined();
+    for (const condition of ['myopia', 'hypermetropia', 'presbyopia'] as EyeCondition[]) {
+      expect(retinaPath(condition)).toBe(normal);
+    }
+  });
+
+  it('needs the same power of every eye, because the power needed is a fact about the eyeball', () => {
+    // What differs between these eyes is the power they *have*, not the power
+    // the object demands of them.
+    const required = (condition: EyeCondition) => {
+      const sim = make(condition);
+      sim.params.set('objectDistance', 60);
+      sim.step(DT);
+      return sim.probes.getLatest<number>('requiredPower') as number;
+    };
+    for (const condition of ['myopia', 'hypermetropia', 'presbyopia'] as EyeCondition[]) {
+      expect(required(condition)).toBeCloseTo(required('normal'), 9);
+    }
+  });
+
+  it('differs only in the power of the lens itself', () => {
+    // Measured with accommodation switched off, since a long-sighted eye can
+    // and does accommodate its way to sharp distance vision — which is exactly
+    // why the defect only shows up on near objects.
+    const relaxed = (condition: EyeCondition) => {
+      const sim = make(condition, { allowAccommodation: false });
+      sim.params.set('objectDistance', 600);
+      sim.step(DT);
+      return sim.probes.getLatest<number>('availablePower') as number;
+    };
+    expect(relaxed('myopia')).toBeGreaterThan(relaxed('normal'));
+    expect(relaxed('hypermetropia')).toBeLessThan(relaxed('normal'));
+    expect(relaxed('presbyopia')).toBeCloseTo(relaxed('normal'), 9);
+  });
+
+  it('lets a long-sighted eye see distant objects by accommodating a little', () => {
+    const sim = make('hypermetropia');
+    sim.params.set('objectDistance', 600);
+    sim.step(DT);
+    expect(focused(sim)).toBe(true);
+    // It is using more than its relaxed power to do it.
+    expect(sim.probes.getLatest<number>('availablePower')).toBeGreaterThan(38);
+  });
+});
+
+describe('EyeBenchSim — sharpness is decided by the blur circle', () => {
+  it('reports no blur at all when the image is on the retina', () => {
+    const sim = make('normal');
+    sim.params.set('objectDistance', 100);
+    sim.step(DT);
+    expect(sim.probes.getLatest<number>('blur')).toBeCloseTo(0, 9);
+    expect(focused(sim)).toBe(true);
+  });
+
+  it('grows the blur as the image lands further from the retina', () => {
+    const sim = make('myopia', { correctionPower: { min: -5, max: 0, default: 0, step: 0.25 } });
+    sim.params.set('objectDistance', 60);
+    sim.step(DT);
+    const near = sim.probes.getLatest<number>('blur') as number;
+
+    sim.params.set('objectDistance', 600);
+    sim.step(DT);
+    expect(sim.probes.getLatest<number>('blur')).toBeGreaterThan(near);
+  });
+
+  it('calls an image sharp exactly when its blur is below what the retina can resolve', () => {
+    // Two arcminutes across a 25 mm eye is about 0.0145 mm. The verdict has to
+    // follow that number rather than a threshold picked to make the tests pass.
+    const resolvable = ((2 / 60) * Math.PI * 25) / 180;
+    for (const condition of ['normal', 'myopia', 'hypermetropia', 'presbyopia'] as EyeCondition[]) {
+      const sim = make(condition, { correctionPower: { min: -5, max: 5, default: 0, step: 0.25 } });
+      for (const distance of [15, 25, 40, 80, 200, 600]) {
+        for (const power of [-3, -1, 0, 1, 3]) {
+          sim.params.set('objectDistance', distance);
+          sim.params.set('correctionPower', power);
+          sim.step(DT);
+          expect(focused(sim)).toBe((sim.probes.getLatest<number>('blur') as number) <= resolvable + 1e-12);
+        }
+      }
+    }
+  });
+
+  it('says how blurred, not just that it is blurred', () => {
+    const sim = make('hypermetropia');
+    sim.params.set('objectDistance', 20);
+    sim.step(DT);
+    expect(sim.describeState()).toMatch(/mm patch/);
+  });
+});
+
 describe('EyeBenchSim — scene', () => {
   it.each(['normal', 'myopia', 'hypermetropia', 'presbyopia'] as EyeCondition[])('%s renders anatomy and rays', (condition) => {
     const sim = make(condition);
@@ -217,6 +329,40 @@ describe('EyeBenchSim — scene', () => {
         expect(JSON.stringify(sim.getScene(0))).not.toContain('NaN');
       }
     }
+  });
+
+  it('runs the beam all the way to the retina, whichever side of it the light crosses', () => {
+    // The blurred patch on the retina is the thing being demonstrated, so the
+    // rays cannot stop at the crossing point.
+    for (const [condition, distance] of [
+      ['myopia', 600], // crosses in front of the retina
+      ['hypermetropia', 20], // would cross beyond it
+    ] as [EyeCondition, number][]) {
+      const sim = make(condition);
+      sim.params.set('objectDistance', distance);
+      sim.step(DT);
+      const group = sim.getScene(0).find((n) => n.id === 'eye-rays') as {
+        children: readonly { id: string; points?: readonly (readonly [number, number])[]; y1?: number; y2?: number }[];
+      };
+      for (const id of ['ray-0', 'ray-1']) {
+        const points = group.children.find((c) => c.id === id)?.points as readonly (readonly [number, number])[];
+        expect((points[points.length - 1] as readonly [number, number])[0]).toBeCloseTo(468, 6);
+      }
+      const patch = group.children.find((c) => c.id === 'retina-patch');
+      expect((patch?.y2 as number) - (patch?.y1 as number)).toBeGreaterThan(4);
+    }
+  });
+
+  it('collapses the patch to a point when the eye is in focus', () => {
+    const sim = make('normal');
+    sim.params.set('objectDistance', 100);
+    sim.step(DT);
+    const group = sim.getScene(0).find((n) => n.id === 'eye-rays') as {
+      children: readonly { id: string; y1?: number; y2?: number; stroke?: string }[];
+    };
+    const patch = group.children.find((c) => c.id === 'retina-patch');
+    expect((patch?.y2 as number) - (patch?.y1 as number)).toBeLessThan(3);
+    expect(patch?.stroke).toContain('success');
   });
 
   it('keeps the eye itself on the stage', () => {
