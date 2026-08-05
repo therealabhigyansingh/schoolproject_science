@@ -20,6 +20,9 @@ const DOT_SPACING = 24;
 const PX_PER_SECOND_PER_AMP = 45;
 const MAX_DOT_SPEED = 170;
 
+/** Carriers are never packed tighter than this, however short a wire is. */
+const MIN_DOT_SPACING = 8.5;
+
 /** Perpendicular separation of the two streams when both are shown, so they don't overlap. */
 const LANE_OFFSET = 4.5;
 
@@ -199,6 +202,46 @@ export class CircuitBoardSim extends SimulationEngine<ParamSchema, CircuitBoardS
     return [...this.layout.network.wires, ...this.layout.returnWires];
   }
 
+  /**
+   * The routes carriers travel, as distinct from the wires that get drawn.
+   *
+   * A component is drawn as two short leads with the symbol between them, but
+   * charge does not stop at a resistor — it flows through it. Animating the
+   * two leads separately leaves a symbol-width hole in the train at every
+   * component (about two carriers' worth), which reads as the flow breaking
+   * up. Joining each component's leads into one continuous segment closes
+   * those holes and lets carriers cross the symbol, which is both what really
+   * happens and what other circuit simulators show.
+   *
+   * It also removes a source of clumping: two adjacent trains that abut
+   * exactly always end up roughly one spacing apart across the join, whereas
+   * two separated by a gap can leave carriers a few pixels either side of it.
+   */
+  private flowSegments(): readonly WireSegment[] {
+    const byId = new Map(this.allWires().map((wire) => [wire.id, wire]));
+    const segments: WireSegment[] = [];
+    const consumed = new Set<string>();
+
+    for (const placed of this.layout.network.components) {
+      const leadIn = byId.get(`${placed.id}-lead-in`);
+      const leadOut = byId.get(`${placed.id}-lead-out`);
+      if (!leadIn || !leadOut) continue;
+      consumed.add(leadIn.id).add(leadOut.id);
+      segments.push({ id: `${placed.id}-flow`, carrierId: placed.id, role: 'lead', from: leadIn.from, to: leadOut.to });
+    }
+
+    for (const wire of this.allWires()) {
+      // Junction rails are drawn but never animated — see WireSegment.role.
+      // Leaving them out also removes the only remaining source of clumping:
+      // a rail's train and a branch's train met at the junction with
+      // independent phases and could land carriers a fraction of a pixel
+      // apart, which drew as one smeared blob.
+      if (wire.role === 'rail') continue;
+      if (!consumed.has(wire.id)) segments.push(wire);
+    }
+    return segments;
+  }
+
   /** Speed of the dot train on a wire, from the current its carrier holds. */
   private speedOf(carrierId: string): number {
     const current = this.solution.elements.get(carrierId)?.currentA ?? this.solution.totalCurrentA;
@@ -261,7 +304,7 @@ export class CircuitBoardSim extends SimulationEngine<ParamSchema, CircuitBoardS
     const lane = mode === 'both' ? LANE_OFFSET : 0;
 
     const carriers: ParticleInstance[] = [];
-    for (const wire of this.allWires()) {
+    for (const wire of this.flowSegments()) {
       const dx = wire.to.x - wire.from.x;
       const dy = wire.to.y - wire.from.y;
       const length = Math.hypot(dx, dy);
@@ -279,7 +322,37 @@ export class CircuitBoardSim extends SimulationEngine<ParamSchema, CircuitBoardS
       // "charges present but stationary" rather than as empty wires.
       const opacity = moving ? 0.95 : 0.22;
 
-      for (let s = this.phase.get(wire.carrierId) ?? 0; s < length; s += DOT_SPACING) {
+      // A FIXED number of carriers per wire, spaced to divide its length
+      // exactly. This is what stops them flashing in and out at corners.
+      //
+      // Walking `s` from a phase offset until it passes the end instead makes
+      // the count ceil((length - phase) / spacing), which drops by one and
+      // jumps back as the phase sweeps a full spacing — so a carrier pops into
+      // existence at every wire's start and pops out at its end, most visibly
+      // at junctions where two wires meet. It also re-indexes the particle
+      // list, and the renderer keys particles by index, so every carrier after
+      // the one that vanished shuffles to a different position in the same
+      // frame.
+      //
+      // With the count fixed and the spacing set to length/count, the train
+      // is exactly periodic: the carrier that wraps from the end back to the
+      // start lands precisely where the uniform spacing wants it, so the wrap
+      // is invisible. Nothing is ever created or destroyed mid-run.
+      // `ceil` rather than `round`, so the spacing only ever comes out at or
+      // below the nominal — rounding down on a short wire would stretch its
+      // train and leave a visible hole next to its neighbours. The floor stops
+      // a very short wire from packing carriers into a solid line.
+      const count = Math.max(1, Math.min(Math.ceil(length / DOT_SPACING), Math.floor(length / MIN_DOT_SPACING) || 1));
+      const spacing = length / count;
+      // Phase as a fraction of one spacing, so each wire advances at the same
+      // apparent speed even though their exact spacings differ slightly.
+      const phaseFraction = ((this.phase.get(wire.carrierId) ?? 0) / DOT_SPACING) % 1;
+
+      for (let i = 0; i < count; i++) {
+        // Half-open [0, length): a carrier sits at a wire's start but never at
+        // its end, so the shared point at a junction carries exactly one and
+        // adjacent wires cannot stack carriers on top of each other.
+        const s = ((i + phaseFraction) * spacing) % length;
         if (showCurrent) {
           carriers.push({
             x: wire.from.x + ux * s - px * lane,
@@ -292,9 +365,17 @@ export class CircuitBoardSim extends SimulationEngine<ParamSchema, CircuitBoardS
           });
         }
         if (showElectrons) {
-          // Measured back from the far end, so advancing phase walks these
-          // the other way along the same wire.
-          const back = length - s;
+          // Measured back from the far end, so advancing phase walks these the
+          // other way along the same wire. Still half-open: the only value
+          // that would land on `length` is folded back to 0 by the modulo.
+          //
+          // Nothing may nudge these positions afterwards. An earlier attempt
+          // to widen small cross-wire gaps by shifting electrons along +x
+          // assumed every wire runs left to right; the loop's bottom wires run
+          // right to left, so the "gap" came out hugely negative and the
+          // correction marched their whole train off the side of the stage.
+          // A carrier's position is a point on its wire, full stop.
+          const back = (length - (i + phaseFraction) * spacing) % length;
           carriers.push({
             x: wire.from.x + ux * back + px * lane,
             y: wire.from.y + uy * back + py * lane,
@@ -306,6 +387,7 @@ export class CircuitBoardSim extends SimulationEngine<ParamSchema, CircuitBoardS
         }
       }
     }
+
     return carriers;
   }
 
@@ -389,7 +471,49 @@ export class CircuitBoardSim extends SimulationEngine<ParamSchema, CircuitBoardS
         type: 'particle-layer',
         id: 'charge-flow',
         renderHint: 'svg',
-        particles: this.chargeCarriers(),
+        particles: (() => {
+          const componentsPlaced = this.layout.network.components;
+          const PADDING = 2; // px — smaller padding so adjacent wire carriers aren't hidden
+          // Use asymmetric margins: keep left/right/top tight to avoid
+          // long off-canvas trains, but allow a larger bottom margin so the
+          // legend and lower wires remain visible.
+          const MARGIN_LEFT = 40;
+          const MARGIN_RIGHT = 40;
+          const MARGIN_TOP = 40;
+          const MARGIN_BOTTOM = Math.max(40, LEGEND_Y - (FRAME.y + FRAME.height) + 20);
+          return this.chargeCarriers().map((p) => {
+            const x = p.x as number;
+            const y = p.y as number;
+            // Out of frame: fully transparent. Use an expanded margin so
+            // carriers near the frame edge (bottom/left/right) remain visible.
+            if (
+              x < FRAME.x - MARGIN_LEFT ||
+              x > FRAME.x + FRAME.width + MARGIN_RIGHT ||
+              y < FRAME.y - MARGIN_TOP ||
+              y > FRAME.y + FRAME.height + MARGIN_BOTTOM
+            ) {
+              // Keep a very faint trace of out-of-frame particles to help
+              // visual debugging — nearly invisible but confirms they're
+              // being hidden due to framing rather than other logic.
+              return { ...p, opacity: (p.opacity as number) * 0.05 } as ParticleInstance;
+            }
+            // If a particle lies inside a component's rendered bounding box
+            // (with a small padding), hide it so dots do not sit on top of
+            // symbols like the voltmeter or resistor. This is a tight bbox
+            // test rather than a large circular radius so nearby wires are
+            // not obscured when they pass close to a symbol.
+            for (const placed of componentsPlaced) {
+              const cx = placed.centre.x;
+              const cy = placed.centre.y;
+              const halfW = (placed.width ?? 0) / 2 + PADDING;
+              const halfH = (placed.height ?? 0) / 2 + PADDING;
+              if (x >= cx - halfW && x <= cx + halfW && y >= cy - halfH && y <= cy + halfH) {
+                return { ...p, opacity: 0 } as ParticleInstance;
+              }
+            }
+            return p;
+          });
+        })(),
       },
       group('circuit-symbols', symbols),
       group('circuit-cell', cellSymbol(this.layout.cellCentre, this.params.getAll().emf as number)),

@@ -43,6 +43,14 @@ export interface WireSegment {
    * branch's wire animates at that branch's own current, not the total.
    */
   readonly carrierId: string;
+  /**
+   * `rail` marks the vertical bars joining a parallel group's branches to its
+   * two junctions. They are drawn like any other wire but must not be animated
+   * with a single flow speed: a rail carries the whole group current at the
+   * junction end and progressively less as each branch taps off it, so no one
+   * speed is correct along its length.
+   */
+  readonly role: 'lead' | 'rail' | 'return';
   readonly from: Point;
   readonly to: Point;
 }
@@ -70,8 +78,8 @@ function layoutInto(network: Network, box: Box, components: PlacedComponent[], w
     components.push({ id: network.id, component: network.component, centre, width: SYMBOL_WIDTH, height: SYMBOL_HEIGHT });
     const halfSymbol = Math.min(SYMBOL_WIDTH / 2, Math.max(0, box.width / 2 - MIN_LEAD));
     wires.push(
-      { id: `${network.id}-lead-in`, carrierId: network.id, from: { x: box.x, y: midY }, to: { x: centre.x - halfSymbol, y: midY } },
-      { id: `${network.id}-lead-out`, carrierId: network.id, from: { x: centre.x + halfSymbol, y: midY }, to: { x: box.x + box.width, y: midY } },
+      { id: `${network.id}-lead-in`, carrierId: network.id, role: 'lead', from: { x: box.x, y: midY }, to: { x: centre.x - halfSymbol, y: midY } },
+      { id: `${network.id}-lead-out`, carrierId: network.id, role: 'lead', from: { x: centre.x + halfSymbol, y: midY }, to: { x: box.x + box.width, y: midY } },
     );
     return;
   }
@@ -103,8 +111,8 @@ function layoutInto(network: Network, box: Box, components: PlacedComponent[], w
   const top = Math.min(...rowCentres);
   const bottom = Math.max(...rowCentres);
   wires.push(
-    { id: `${network.id}-rail-left`, carrierId: network.id, from: { x: box.x, y: top }, to: { x: box.x, y: bottom } },
-    { id: `${network.id}-rail-right`, carrierId: network.id, from: { x: box.x + box.width, y: top }, to: { x: box.x + box.width, y: bottom } },
+    { id: `${network.id}-rail-left`, carrierId: network.id, role: 'rail', from: { x: box.x, y: top }, to: { x: box.x, y: bottom } },
+    { id: `${network.id}-rail-right`, carrierId: network.id, role: 'rail', from: { x: box.x + box.width, y: top }, to: { x: box.x + box.width, y: bottom } },
   );
 }
 
@@ -141,19 +149,36 @@ export interface LoopLayout {
   readonly cellCentre: Point;
 }
 
+/**
+ * Horizontal gap between the network and the loop's vertical return wires.
+ *
+ * Without it the return wire runs at exactly the same x as a parallel group's
+ * junction rail. Since the network's entry/exit sit at the box's mid-height
+ * but a rail spans its branches' centre lines, the two would be drawn on top
+ * of each other for the height of half the group — one wire hidden under
+ * another, and two independent carrier trains sharing the same stretch of
+ * screen.
+ */
+const LOOP_INSET = 26;
+
 export function layoutLoop(network: Network, frame: Box, networkHeight = 120): LoopLayout {
-  const top: Box = { x: frame.x, y: frame.y, width: frame.width, height: networkHeight };
+  const top: Box = { x: frame.x + LOOP_INSET, y: frame.y, width: Math.max(40, frame.width - LOOP_INSET * 2), height: networkHeight };
   const laid = layoutNetwork(network, top);
   const bottomY = frame.y + frame.height;
   const cellCentre = { x: frame.x + frame.width / 2, y: bottomY };
+  const rightX = frame.x + frame.width;
 
   // 'root' is the whole-network current: the return path always carries it.
+  // Listed in the order current travels, so the carrier trains on consecutive
+  // segments abut instead of meeting at arbitrary phases.
   const carrierId = network.id;
   const returnWires: WireSegment[] = [
-    { id: 'loop-right', carrierId, from: laid.exit, to: { x: frame.x + frame.width, y: bottomY } },
-    { id: 'loop-bottom-right', carrierId, from: { x: frame.x + frame.width, y: bottomY }, to: { x: cellCentre.x + SYMBOL_WIDTH / 2, y: bottomY } },
-    { id: 'loop-bottom-left', carrierId, from: { x: cellCentre.x - SYMBOL_WIDTH / 2, y: bottomY }, to: { x: frame.x, y: bottomY } },
-    { id: 'loop-left', carrierId, from: { x: frame.x, y: bottomY }, to: laid.entry },
+    { id: 'loop-exit-stub', carrierId, role: 'return', from: laid.exit, to: { x: rightX, y: laid.exit.y } },
+    { id: 'loop-right', carrierId, role: 'return', from: { x: rightX, y: laid.exit.y }, to: { x: rightX, y: bottomY } },
+    { id: 'loop-bottom-right', carrierId, role: 'return', from: { x: rightX, y: bottomY }, to: { x: cellCentre.x + SYMBOL_WIDTH / 2, y: bottomY } },
+    { id: 'loop-bottom-left', carrierId, role: 'return', from: { x: cellCentre.x - SYMBOL_WIDTH / 2, y: bottomY }, to: { x: frame.x, y: bottomY } },
+    { id: 'loop-left', carrierId, role: 'return', from: { x: frame.x, y: bottomY }, to: { x: frame.x, y: laid.entry.y } },
+    { id: 'loop-entry-stub', carrierId, role: 'return', from: { x: frame.x, y: laid.entry.y }, to: laid.entry },
   ];
 
   return { network: laid, returnWires, cellCentre };

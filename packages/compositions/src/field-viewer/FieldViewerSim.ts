@@ -245,7 +245,18 @@ export class FieldViewerSim extends SimulationEngine<ParamSchema, FieldViewerSta
       const lengths = this.lineLengths[i];
       if (!lengths) return;
       const total = lengths[lengths.length - 1] ?? 0;
-      for (let s = this.markerPhase; s < total; s += MARKER_SPACING) {
+      if (total <= 0) return;
+
+      // Fixed count, spacing chosen to divide the line exactly — see the long
+      // note in CircuitBoardSim.chargeCarriers(). Walking until `s` passes the
+      // end instead makes the count change by one as the phase sweeps, so
+      // markers blink in and out at the ends of every field line.
+      const count = Math.max(1, Math.round(total / MARKER_SPACING));
+      const spacing = total / count;
+      const phaseFraction = (this.markerPhase / MARKER_SPACING) % 1;
+
+      for (let k = 0; k < count; k++) {
+        const s = ((k + phaseFraction) * spacing) % total;
         const p = pointAt(line, lengths, s);
         if (p) markers.push({ x: p.x, y: p.y, r: 2.4, fill: 'var(--sci-field-line)', opacity: 0.9 });
       }
