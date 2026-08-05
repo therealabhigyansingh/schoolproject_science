@@ -1,12 +1,38 @@
-import { RayOpticsBenchView, type RayOpticsBenchConfig, ReactionVesselBenchView, type ReactionVesselBenchConfig } from '@sci/compositions';
+import {
+  CircuitBoardView,
+  type CircuitBoardConfig,
+  FieldViewerView,
+  type FieldViewerConfig,
+  RayOpticsBenchView,
+  type RayOpticsBenchConfig,
+  ReactionVesselBenchView,
+  type ReactionVesselBenchConfig,
+} from '@sci/compositions';
 import { chapterById, entryById } from '@sci/content';
-import { getSimEntry } from '@sci/sims';
+import { type SimRegistryEntry, getSimEntry } from '@sci/sims';
 import { ExplanationPanel, Panel } from '@sci/ui';
 import { Link, useParams } from 'react-router-dom';
 
-function TemplateView({ template, config }: { template: 'ray-optics-bench' | 'reaction-vessel-bench'; config: RayOpticsBenchConfig | ReactionVesselBenchConfig }) {
-  if (template === 'ray-optics-bench') return <RayOpticsBenchView config={config as RayOpticsBenchConfig} />;
-  return <ReactionVesselBenchView config={config as ReactionVesselBenchConfig} />;
+/**
+ * The one place a template name becomes a component. The `never` fallthrough
+ * is deliberate: adding a template to `TemplateName` without adding it here is
+ * a compile error rather than a blank page at runtime.
+ */
+function TemplateView({ entry }: { entry: SimRegistryEntry }) {
+  switch (entry.template) {
+    case 'ray-optics-bench':
+      return <RayOpticsBenchView config={entry.config as RayOpticsBenchConfig} />;
+    case 'reaction-vessel-bench':
+      return <ReactionVesselBenchView config={entry.config as ReactionVesselBenchConfig} />;
+    case 'circuit-board':
+      return <CircuitBoardView config={entry.config as CircuitBoardConfig} />;
+    case 'field-viewer':
+      return <FieldViewerView config={entry.config as FieldViewerConfig} />;
+    default: {
+      const unhandled: never = entry.template;
+      throw new Error(`No view registered for template "${String(unhandled)}"`);
+    }
+  }
 }
 
 export function SimPage() {
@@ -54,7 +80,7 @@ export function SimPage() {
       <Link to={backHref} style={{ fontSize: 13, color: 'var(--text-link)' }}>
         ← Back to {chapter?.title ?? 'chapter'}
       </Link>
-      <TemplateView template={simEntry.template} config={simEntry.config} />
+      <TemplateView entry={simEntry} />
       <ExplanationPanel explanation={simEntry.explanation} />
     </div>
   );

@@ -306,14 +306,74 @@ amount alone does not deepen a single reagent's colour. Modelling concentration 
 needs a solvent volume the vessel does not track, and diluting everything against water
 risks washing out exactly the colours a classroom needs to see.
 
-### 6.3 Circuit board template
+### 6.3 Circuit board template — **built**
 
-New for the MVP (`circuits` subsystem is currently unbuilt). Config: a fixed or
-teacher-editable list of components (cell, resistor(s) in series/parallel, switch, ammeter,
-voltmeter, bulb) and their values. Renders a simple schematic (not a free-form wiring
-canvas — that's a "nice to have," not needed for a scripted classroom demo) with a live
-current/voltage readout solved by simple series/parallel reduction. Covers Ohm's law,
-series/parallel resistor demos, and the heating-effect sim as config variations.
+Config: a `Network` (the topology, as data) plus which values the teacher may move. Renders
+a schematic (not a free-form wiring canvas — that's a "nice to have," not needed for a
+scripted classroom demo) with live readouts solved by series/parallel reduction. Covers
+Ohm's law, series/parallel/mixed resistor demos, the heating effect and the short-circuit
+demo as config variations. **Built: P-27, P-28, P-31 – P-35 ship against it.**
+
+The circuit is a **tree** of series/parallel groups, not a general netlist. Every Class 10
+circuit reduces that way; a tree solves in one recursive pass with no matrix algebra; and
+the reduction steps a tree makes explicit are exactly the steps a student is asked to
+perform by hand. The cost is that a genuinely irreducible network (a Wheatstone bridge)
+cannot be expressed — out of syllabus, and the escape hatch is a nodal solver behind the
+same `solveCircuit()` signature rather than a change to how simulations describe circuits.
+
+Two decisions worth recording:
+
+- **Idealised instruments are real values, not special cases.** An open switch and an ideal
+  voltmeter are both *infinite* resistance; an ammeter and a closed switch are both *zero*.
+  Letting those flow through the arithmetic gives the physically right answer in both
+  positions with no branching: an infinite branch in series stops the circuit, while the
+  same branch in parallel contributes 0 to the conductance sum and is ignored.
+- **Current is animated as charge dots**, at a speed set by the *local* current. This is
+  why series and parallel look different at a glance rather than only in the readouts: in
+  series every dot moves at one speed, while in parallel the low-resistance branch visibly
+  outruns the high one. Wires are tagged by the network node whose current they carry, so
+  this needs no per-simulation wiring.
+
+### 6.4 Field viewer template — **built**
+
+Config: `{ source: 'bar-magnet' | 'straight-wire' | 'loop' | 'solenoid', current, turns,
+showCompass }`. Renders field lines plus an optional compass probe. Covers the Ch 12
+field-line demos, Oersted's experiment and the right-hand thumb rule.
+**Built: P-37 – P-41 ship against it.**
+
+**Deviation from the original text, adopted after review.** This section originally called
+for "precomputed streamlines for each source type — table/formula-driven, not a general
+solver".
+What was built is a very small solver instead, because it turned out to be *less* code, not
+more, and strictly better for teaching. Every Ch 12 source reduces to a handful of point
+elements in the plane — a bar magnet is two poles, a straight conductor is one wire seen
+end-on, a circular loop is two antiparallel wire crossings, a solenoid is 2N of them. So
+there is one field function and one RK4 streamline tracer, and each "source type" is just a
+function returning elements. Four hand-tabulated curve sets would have been more code and
+more to get wrong.
+
+The decisive advantage is that **the compass probe samples the same field the lines are
+traced from**, so the needle can never disagree with the drawing. With lookup tables those
+are two independent artefacts that have to be kept consistent by hand.
+
+Three things this pass pinned down:
+
+- **Screen-space handedness is load-bearing.** SVG's +y points *down*, so the textbook
+  azimuthal formula — written for +y-up axes and then drawn straight into SVG — circulates
+  the wrong way, which would teach the right-hand thumb rule backwards. The perpendicular is
+  chosen for screen space and asserted directly in `fields.test.ts`, not left to a magnitude
+  check.
+- **Field lines are re-traced only when a field-defining parameter moves.** Tracing is by
+  far the most expensive thing in the template; dragging the compass or advancing the marker
+  animation changes no line, so doing it every tick at 120 Hz would be pure waste.
+- **The compass needle eases towards the field direction** along the shortest arc rather
+  than snapping. A real needle swings round and settles; one that teleports reads as a bug
+  rather than as physics.
+
+Units are omitted throughout (no μ₀/4π). Field lines and a compass needle both show
+*direction*, and nothing in the syllabus asks for a magnitude in tesla, so carrying real
+units would add unit-conversion bugs for no visible benefit — the strength readout is
+explicitly labelled relative.
 
 ### 6.4 Field viewer template
 
@@ -467,7 +527,7 @@ two-link home page).
 *Exit criteria:* one working config-driven simulation per template (6 total, on top of the
 2 pilots), navigable from the catalog UI, each with an explanation panel.
 
-#### Phase 1 status: partially built
+#### Phase 1 status: four of six templates built
 
 **Built:** the two templates that mattered most, generalised directly from the Phase 0
 pilots as planned. **Ray-optics bench** (`packages/compositions/src/ray-optics-bench`)
@@ -486,18 +546,46 @@ Subject → Chapter → Simulation, each tagged `showcase`/`standard` and
 built against it, and a "planned" entry renders an honest stub (title, summary, NCERT ref)
 instead of a dead link.
 
-**Proven, not just built:** 8 catalog entries are wired end-to-end as pure config against
-the two templates — P-01, P-02, P-03 (plane/concave/convex mirror), P-10, P-11
-(convex/concave lens), C-08, C-09 (single/double displacement), C-16 (neutralisation,
-simplified — see its explanation text for the one honest scope caveat: no titration-curve
-UI). Adding C-08 and C-16 cost a config object and an explanation each, no rendering code —
-the concrete "config not code" proof the re-scoping asked for. A `catalogConsistency.test.ts`
-guards against the catalog and the sim registry drifting apart (it already caught two title
-mismatches during this build).
+Then, in the physics pass: the **circuit board** (§6.3) and **field viewer** (§6.4)
+templates, each with its engine subsystem underneath — `engine-physics/circuits` (network
+model, series/parallel solver, schematic layout) and `engine-physics/fields` (point-element
+field model, RK4 streamline tracer, compass sampling). Both templates animate: charge dots
+travelling at the local current, and direction markers travelling along field lines.
 
-**Not yet built:** **circuit board**, **field viewer**, **anatomy viewer**, and **process
-timeline** (§6.3–6.6) remain unbuilt — the other 141 catalog entries are honestly marked
-`planned`. This is most of Phase 1's remaining scope and all of Phase 2.
+**Proven, not just built:** 20 catalog entries are wired end-to-end as pure config against
+four templates:
+
+| Chapter | Entries | Template |
+|---|---|---|
+| Ch 9 Light | P-01, P-02, P-03, P-10, P-11 | ray-optics bench |
+| Ch 11 Electricity | P-27, P-28, P-31, P-32, P-33, P-34, P-35 | circuit board |
+| Ch 12 Magnetism | P-37, P-38, P-39, P-40, P-41 | field viewer |
+| Ch 1–2 Reactions | C-08, C-09, C-16 | reaction/vessel bench |
+
+Every one of the twelve Ch 11/12 entries is a config object and an explanation — no
+rendering, solving or control code per simulation. Series, parallel and mixed networks
+differ *only* in the `network` value; Oersted, the thumb rule, the loop and the solenoid
+differ *only* in which source the config names. That is the "config not code" claim the
+re-scoping asked for, now at a scale where it is no longer arguable.
+
+Two tests guard the seams: `catalogConsistency.test.ts` stops the catalog and the sim
+registry drifting apart (it has already caught title mismatches twice), and
+`allSims.render.test.tsx` mounts **every** entry the catalog marks available, driven off the
+catalog itself — so a new entry is covered the moment it is added, with nobody having to
+remember to write a test.
+
+**Not yet built:** **anatomy viewer** and **process timeline** (§6.5–6.6) remain unbuilt.
+129 catalog entries are honestly marked `planned`.
+
+The remaining Ch 9–10 optics entries are **not** blocked on a template — they are blocked on
+two small missing pieces, and it is worth being precise rather than counting them as nearly
+done. P-04 and P-12 (formula/magnification explorers) need a reusable **plot** component,
+which does not exist. P-06 (focal length by distant object) needs the bench's fixed
+`distanceScale` to become adaptive — at u ≈ 250 cm the object currently lands off-stage.
+P-13 (combination bench) needs multiple elements on one axis. P-19–P-21 (prism, dispersion,
+recombination) need **refraction** in `engine-physics/optics`, which is genuinely absent.
+Shipping these as configs against today's bench would produce near-duplicates of P-02 rather
+than the demonstrations the syllabus asks for.
 
 ### Phase 2 — Fill the catalog (2–4 weeks, most of the remaining time)
 Work chapter by chapter, cheapest first: ray-optics (Ch 9–10, ~20 entries), reactions

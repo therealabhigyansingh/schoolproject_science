@@ -5,5 +5,5 @@
     "rootDir": "src"
   },
   "include": ["src"],
-  "references": [{ "path": "../compositions" }, { "path": "../ui" }]
+  "references": [{ "path": "../compositions" }, { "path": "../engine-physics" }, { "path": "../ui" }]
 }

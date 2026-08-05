@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@sci/compositions": "workspace:*",
+    "@sci/engine-physics": "workspace:*",
     "@sci/ui": "workspace:*"
   },
   "scripts": {

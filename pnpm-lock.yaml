@@ -181,6 +181,9 @@ importers:
       '@sci/compositions':
         specifier: workspace:*
         version: link:../compositions
+      '@sci/engine-physics':
+        specifier: workspace:*
+        version: link:../engine-physics
       '@sci/ui':
         specifier: workspace:*
         version: link:../ui

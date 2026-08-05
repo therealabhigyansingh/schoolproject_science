@@ -36,25 +36,25 @@ const CH10: CatalogEntry[] = [
 
 /** Ch 11 — Electricity. */
 const CH11: CatalogEntry[] = [
-  { id: 'P-27', chapterId: 'ch11', title: 'Free Circuit Builder', tier: 'showcase', status: 'planned', ncertRef: '§11.3', summary: 'Build a circuit from cells, resistors, a switch, ammeter and voltmeter.', template: 'circuit-board' },
-  { id: 'P-28', chapterId: 'ch11', title: 'Ohm’s Law — Live V–I Graph', tier: 'showcase', status: 'planned', ncertRef: '§11.4, Activity 11.6', summary: 'V-I graph plotted live from the built circuit.', template: 'circuit-board' },
+  { id: 'P-27', chapterId: 'ch11', title: 'Circuit Bench — Ammeter, Voltmeter and Switch', tier: 'showcase', status: 'available', ncertRef: '§11.3', summary: 'Why an ammeter goes in series and a voltmeter goes in parallel, on a live circuit with both fitted.', template: 'circuit-board' },
+  { id: 'P-28', chapterId: 'ch11', title: 'Ohm’s Law — Current versus Voltage', tier: 'showcase', status: 'available', ncertRef: '§11.4, Activity 11.6', summary: 'Sweep the cell voltage and watch the current rise in exact proportion.', template: 'circuit-board' },
   { id: 'P-29', chapterId: 'ch11', title: 'Resistance vs Length, Area, Material', tier: 'standard', status: 'planned', ncertRef: '§11.5', summary: 'How a wire’s dimensions and material affect its resistance.' },
   { id: 'P-30', chapterId: 'ch11', title: 'Electron Drift in a Conductor', tier: 'standard', status: 'planned', ncertRef: '§11.1', summary: 'Visualising electron drift as current flows.' },
-  { id: 'P-31', chapterId: 'ch11', title: 'Resistors in Series', tier: 'standard', status: 'planned', ncertRef: '§11.6.1', summary: 'Current stays constant, voltage divides.', template: 'circuit-board' },
-  { id: 'P-32', chapterId: 'ch11', title: 'Resistors in Parallel', tier: 'standard', status: 'planned', ncertRef: '§11.6.2', summary: 'Voltage stays constant, current divides.', template: 'circuit-board' },
-  { id: 'P-33', chapterId: 'ch11', title: 'Mixed Series-Parallel Network', tier: 'standard', status: 'planned', ncertRef: 'Fig 11.12', summary: 'A network combining series and parallel resistors.', template: 'circuit-board' },
-  { id: 'P-34', chapterId: 'ch11', title: 'Heating Effect — H = I²Rt', tier: 'standard', status: 'planned', ncertRef: '§11.7', summary: 'A filament heating up under current, with a thermal readout.', template: 'circuit-board' },
-  { id: 'P-35', chapterId: 'ch11', title: 'Fuse and Short Circuit', tier: 'standard', status: 'planned', ncertRef: '§11.7.1', summary: 'What happens when a circuit overloads.' },
+  { id: 'P-31', chapterId: 'ch11', title: 'Resistors in Series', tier: 'standard', status: 'available', ncertRef: '§11.6.1', summary: 'Current stays constant, voltage divides.', template: 'circuit-board' },
+  { id: 'P-32', chapterId: 'ch11', title: 'Resistors in Parallel', tier: 'standard', status: 'available', ncertRef: '§11.6.2', summary: 'Voltage stays constant, current divides.', template: 'circuit-board' },
+  { id: 'P-33', chapterId: 'ch11', title: 'Mixed Series-Parallel Network', tier: 'standard', status: 'available', ncertRef: 'Fig 11.12', summary: 'A network combining series and parallel resistors, solved by reduction.', template: 'circuit-board' },
+  { id: 'P-34', chapterId: 'ch11', title: 'Heating Effect of Current — H = I²Rt', tier: 'standard', status: 'available', ncertRef: '§11.7', summary: 'A filament glowing brighter as the square of the current, with a live power readout.', template: 'circuit-board' },
+  { id: 'P-35', chapterId: 'ch11', title: 'Short Circuit and the Need for a Fuse', tier: 'standard', status: 'available', ncertRef: '§11.7.1', summary: 'Close a short across the lamp and watch the current spike while the lamp goes dark.', template: 'circuit-board' },
   { id: 'P-36', chapterId: 'ch11', title: 'Electric Power & Energy Bill', tier: 'standard', status: 'planned', ncertRef: '§11.7.1', summary: 'Calculating power and energy cost in kWh.' },
 ];
 
 /** Ch 12 — Magnetic Effects of Electric Current. */
 const CH12: CatalogEntry[] = [
-  { id: 'P-37', chapterId: 'ch12', title: 'Oersted’s Experiment', tier: 'standard', status: 'planned', ncertRef: 'Activity 12.1', summary: 'A compass deflects near a current-carrying wire.', template: 'field-viewer' },
-  { id: 'P-38', chapterId: 'ch12', title: 'Bar Magnet Field Lines', tier: 'standard', status: 'planned', ncertRef: 'Fig 12.4', summary: 'Field lines around a bar magnet, probed with a movable compass.', template: 'field-viewer' },
-  { id: 'P-39', chapterId: 'ch12', title: 'Field of a Straight Conductor', tier: 'standard', status: 'planned', ncertRef: '§12.2.1', summary: 'Right-hand thumb rule for a current-carrying wire.', template: 'field-viewer' },
-  { id: 'P-40', chapterId: 'ch12', title: 'Field of a Circular Loop', tier: 'standard', status: 'planned', ncertRef: '§12.2.3', summary: 'Magnetic field pattern of a current loop.', template: 'field-viewer' },
-  { id: 'P-41', chapterId: 'ch12', title: 'Solenoid Field & Electromagnet', tier: 'showcase', status: 'planned', ncertRef: '§12.2.4', summary: 'A solenoid behaves like a bar magnet; build an electromagnet.', template: 'field-viewer' },
+  { id: 'P-37', chapterId: 'ch12', title: 'Oersted’s Experiment — a Compass near a Wire', tier: 'standard', status: 'available', ncertRef: 'Activity 12.1', summary: 'A compass deflects near a current-carrying wire, and stops deflecting when the current is switched off.', template: 'field-viewer' },
+  { id: 'P-38', chapterId: 'ch12', title: 'Bar Magnet Field Lines', tier: 'standard', status: 'available', ncertRef: 'Fig 12.4', summary: 'Field lines around a bar magnet, probed with a movable compass.', template: 'field-viewer' },
+  { id: 'P-39', chapterId: 'ch12', title: 'Field of a Straight Conductor — Right-Hand Thumb Rule', tier: 'standard', status: 'available', ncertRef: '§12.2.1', summary: 'Concentric circular field lines around a wire, and the right-hand thumb rule that gives their direction.', template: 'field-viewer' },
+  { id: 'P-40', chapterId: 'ch12', title: 'Field of a Circular Loop', tier: 'standard', status: 'available', ncertRef: '§12.2.3', summary: 'Magnetic field pattern of a current loop, straight along the axis and circular near the wire.', template: 'field-viewer' },
+  { id: 'P-41', chapterId: 'ch12', title: 'Solenoid Field and the Electromagnet', tier: 'showcase', status: 'available', ncertRef: '§12.2.4', summary: 'A solenoid behaves like a bar magnet; add turns and current to strengthen the field.', template: 'field-viewer' },
   { id: 'P-42', chapterId: 'ch12', title: 'Force on a Current-Carrying Conductor', tier: 'standard', status: 'planned', ncertRef: 'Fig 12.13', summary: 'Fleming’s left-hand rule.' },
   { id: 'P-43', chapterId: 'ch12', title: 'DC Electric Motor', tier: 'showcase', status: 'planned', ncertRef: '§12.4', summary: 'A cutaway of a split-ring commutated DC motor.' },
   { id: 'P-44', chapterId: 'ch12', title: 'Electromagnetic Induction', tier: 'showcase', status: 'planned', ncertRef: '§12.5', summary: 'A magnet moved through a coil induces a current.' },
