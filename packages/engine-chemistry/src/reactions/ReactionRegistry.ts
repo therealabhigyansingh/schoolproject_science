@@ -56,6 +56,10 @@ export const REACTIONS: Record<string, Reaction> = {
       // neutralised it. Both the salt and the water produced here are
       // colourless, so without an indicator this reaction has nothing to see.
       { type: 'indicator', name: 'Phenolphthalein', beforeHex: '#e8558f', afterHex: '#f2f6fb' },
+      // Salt appearing and dissolving, NOT settling: NaCl is soluble, so it
+      // goes straight into solution. Shown so that "a salt is produced" is
+      // visible rather than only asserted by the readouts.
+      { type: 'dissolvingProduct', substanceId: 'sodiumChloride' },
     ],
   },
 

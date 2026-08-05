@@ -1,5 +1,5 @@
 import { type LabColor, ensureLightnessSeparation, hexToLab, labToHex, mixLab } from '@sci/core-math';
-import { ParticleSystem, brownianJitter, confineBox, drag, gravity, integrate, settleFloor } from '@sci/engine-physics';
+import { ParticleSystem, brownianJitter, confineBox, drag, fadeOut, gravity, integrate, settleFloor } from '@sci/engine-physics';
 import { type Reaction, REACTIONS, SUBSTANCES, Vessel } from '@sci/engine-chemistry';
 import { buildAnnotationScene } from '@sci/engine-annotate';
 import { type ParamSchema, type SceneNode, SimulationEngine, group } from '@sci/kernel';
@@ -18,6 +18,13 @@ const DEFAULT_REACTION_DURATION_S = 3;
 
 /** Bubbles emitted per second, per mol of total reaction extent. */
 const GAS_BUBBLES_PER_MOL_SECOND = 16;
+
+/**
+ * Dissolving-product specks emitted per second, per mol of extent. Lower than
+ * the bubble rate: these are meant to read as salt appearing here and there
+ * through the solution, not as a snowfall.
+ */
+const DISSOLVING_SPECKS_PER_MOL_SECOND = 11;
 
 export interface VesselBenchState {
   readonly mixed: boolean;
@@ -94,6 +101,8 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
   private readonly precipitateSpawned = new Map<string, number>();
   /** Fractional carry so a sub-one-bubble-per-frame emission rate still emits. */
   private gasCarry = 0;
+  /** The same carry, for dissolving-product specks. */
+  private dissolvingCarry = 0;
   /** Reagent amounts the pre-mix vessel was last built from. */
   private premixSignature = '';
 
@@ -140,6 +149,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     this.reacting = this.targetExtentMol > 0;
     this.elapsedS = 0;
     this.gasCarry = 0;
+    this.dissolvingCarry = 0;
     this.particles.clear();
     this.precipitateSpawned.clear();
   }
@@ -277,6 +287,44 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     return grains === 0 ? 0 : settled / grains;
   }
 
+  /**
+   * Emits specks of a soluble product, which drift down a short way and
+   * dissolve.
+   *
+   * They carry a lifetime, so they are removed rather than piling up on the
+   * floor — that is the whole difference from `syncPrecipitate`, and it is the
+   * chemistry: a soluble salt never forms a solid layer. They also spawn
+   * through the upper body of the liquid rather than at the surface, so they
+   * read as salt appearing *throughout* the solution instead of raining down
+   * into it.
+   */
+  private emitDissolving(substanceId: string, dt: number): void {
+    this.dissolvingCarry += this.targetExtentMol * DISSOLVING_SPECKS_PER_MOL_SECOND * dt;
+    if (this.dissolvingCarry < 1) return;
+
+    const colour = this.grainColour(SUBSTANCES[substanceId]?.labColor ?? { l: 92, a: 0, b: 0 });
+    const bounds = innerBounds(this.config.vesselKind);
+    const surfaceY = liquidSurfaceY(this.config.vesselKind, FILL_FRACTION);
+    const depth = floorY(this.config.vesselKind) - surfaceY;
+    while (this.dissolvingCarry >= 1) {
+      this.particles.spawn({
+        x: this.rng.range(bounds.minX, bounds.maxX),
+        // Upper third of the liquid, and a life short enough that the drift
+        // plus fade finishes well clear of the floor. A speck that reached the
+        // bottom would be pinned there by `settleFloor` and read as a settled
+        // solid — the one impression this effect must not give.
+        y: surfaceY + this.rng.range(0.05, 0.32) * depth,
+        vx: this.rng.range(-5, 5),
+        vy: this.rng.range(0, 6),
+        r: this.rng.range(1.1, 2.1),
+        fill: colour,
+        opacity: 0.85,
+        lifetime: this.rng.range(0.6, 1.05),
+      });
+      this.dissolvingCarry -= 1;
+    }
+  }
+
   /** Emits bubbles continuously while the reaction runs, then stops. */
   private emitGas(substanceId: string, dt: number): void {
     this.gasCarry += this.targetExtentMol * GAS_BUBBLES_PER_MOL_SECOND * dt;
@@ -317,6 +365,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
       for (const effect of this.reaction.effects ?? []) {
         if (effect.type === 'precipitate') this.syncPrecipitate(effect.substanceId);
         if (effect.type === 'gasEvolved') this.emitGas(effect.substanceId, dt);
+        if (effect.type === 'dissolvingProduct') this.emitDissolving(effect.substanceId, dt);
       }
       // Re-tint every grain, not just the new ones. The liquid's colour moves
       // as the reaction runs, so a grain spawned at the start would otherwise
@@ -334,6 +383,9 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
       brownianJitter(4),
       drag(1.2),
       settleFloor(floor, 3),
+      // Finite-lifetime particles (gas bubbles, dissolving specks) ramp out
+      // instead of blinking away on the frame their age passes their lifetime.
+      fadeOut(0.45),
       confineBox({ minX: bounds.minX, maxX: bounds.maxX, minY: surfaceY - 40, maxY: floor }),
       integrate,
     ]);
@@ -359,6 +411,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     this.elapsedS = 0;
     this.targetExtentMol = 0;
     this.gasCarry = 0;
+    this.dissolvingCarry = 0;
     this.limitingReagentId = null;
     this.premixSignature = '';
     this.syncPremixVessel();

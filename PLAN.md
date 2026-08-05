@@ -301,6 +301,16 @@ Three supporting invariants this required:
 - The suspended cloud is drawn in the precipitate's own mixed colour rather than a hardcoded
   white — a copper deposit does not cloud a solution the way barium sulfate does.
 
+A soluble product is a **separate effect** from a precipitate, because the difference is
+the chemistry being taught. `precipitate` grains settle and stay, since barium sulfate is
+insoluble. `dissolvingProduct` specks appear through the liquid, drift down a little and
+dissolve, since the sodium chloride from a neutralisation never forms a solid at all —
+their particles carry a lifetime and are never allowed to reach the floor, where
+`settleFloor` would pin them and they would read as a settled solid. Rendering a soluble
+salt as settling grains would teach the opposite of the distinction these two reactions
+exist to draw. (`fadeOut`, added to the particle behaviour vocabulary for this, also stops
+gas bubbles blinking out of existence at the end of their life.)
+
 Two further changes were needed before a precipitate was actually *visible*:
 
 - **The liquid clears as the precipitate settles.** Cloudiness is suspended solid, so the

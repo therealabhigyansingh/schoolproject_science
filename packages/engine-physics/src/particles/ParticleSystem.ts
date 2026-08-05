@@ -36,6 +36,7 @@ export class ParticleSystem {
       r: config.r,
       fill: config.fill,
       opacity: config.opacity ?? 1,
+      baseOpacity: config.opacity ?? 1,
       shape: config.shape ?? 'circle',
       alive: true,
     };

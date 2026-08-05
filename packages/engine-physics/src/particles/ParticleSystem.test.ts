@@ -1,6 +1,6 @@
 import { Prng } from '@sci/core-math';
 import { describe, expect, it } from 'vitest';
-import { brownianJitter, confineBox, drag, gravity, integrate, settleFloor } from './behaviours.js';
+import { brownianJitter, confineBox, drag, fadeOut, gravity, integrate, settleFloor } from './behaviours.js';
 import { ParticleSystem } from './ParticleSystem.js';
 
 describe('ParticleSystem determinism', () => {
@@ -67,5 +67,49 @@ describe('behaviours: confineBox', () => {
     const [p] = system.all();
     expect(p?.x).toBe(10);
     expect(p?.vx).toBe(0);
+  });
+});
+
+describe('fadeOut', () => {
+  const spawnMortal = (system: ParticleSystem, lifetime: number) =>
+    system.spawn({ x: 0, y: 0, r: 1, fill: '#fff', opacity: 0.8, lifetime });
+
+  it('holds full opacity for most of a particle`s life', () => {
+    const system = new ParticleSystem(new Prng(1));
+    const p = spawnMortal(system, 1);
+    system.step(0.3, [fadeOut(0.4)]);
+    expect(p.opacity).toBeCloseTo(0.8);
+  });
+
+  it('ramps to zero over the final fraction', () => {
+    const system = new ParticleSystem(new Prng(1));
+    const p = spawnMortal(system, 1);
+    // 80% through: 20% of life remains, half of the 40% fade window.
+    for (let i = 0; i < 8; i++) system.step(0.1, [fadeOut(0.4)]);
+    expect(p.opacity).toBeGreaterThan(0);
+    expect(p.opacity).toBeLessThan(0.8);
+    expect(p.opacity).toBeCloseTo(0.8 * 0.5, 1);
+  });
+
+  it('never compounds: opacity is a function of age, not of last frame`s value', () => {
+    const system = new ParticleSystem(new Prng(1));
+    const p = spawnMortal(system, 10);
+    for (let i = 0; i < 100; i++) system.step(1 / 60, [fadeOut(0.4)]);
+    // Only ~17% through a 10s life, so still at full strength despite 100 steps.
+    expect(p.opacity).toBeCloseTo(0.8);
+  });
+
+  it('leaves immortal particles alone', () => {
+    const system = new ParticleSystem(new Prng(1));
+    const p = system.spawn({ x: 0, y: 0, r: 1, fill: '#fff', opacity: 0.9 });
+    for (let i = 0; i < 60; i++) system.step(1 / 60, [fadeOut(0.4)]);
+    expect(p.opacity).toBe(0.9);
+  });
+
+  it('is nearly invisible by the time the particle is removed', () => {
+    const system = new ParticleSystem(new Prng(1));
+    const p = spawnMortal(system, 1);
+    for (let i = 0; i < 59; i++) system.step(1 / 60, [fadeOut(0.4)]);
+    expect(p.opacity).toBeLessThan(0.05);
   });
 });

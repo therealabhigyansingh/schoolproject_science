@@ -7,6 +7,18 @@
  */
 export type ReactionEffect =
   | { readonly type: 'precipitate'; readonly substanceId: string }
+  /**
+   * A **soluble** product forming and going into solution — specks that appear
+   * in the liquid, drift down a little and dissolve away.
+   *
+   * Deliberately a different effect from `precipitate`, because the difference
+   * is the chemistry being taught. Barium sulfate settles and stays because it
+   * is insoluble; the sodium chloride from a neutralisation never forms a
+   * solid at all. Rendering a soluble salt as settling grains would teach the
+   * opposite of the distinction these two reactions exist to draw, so this
+   * effect's particles carry a lifetime and are never allowed to accumulate.
+   */
+  | { readonly type: 'dissolvingProduct'; readonly substanceId: string }
   | { readonly type: 'gasEvolved'; readonly substanceId: string }
   | { readonly type: 'tempDelta'; readonly celsius: number }
   | { readonly type: 'colourChange'; readonly fromHex: string; readonly toHex: string }

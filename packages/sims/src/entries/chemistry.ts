@@ -113,6 +113,7 @@ export const CHEMISTRY_ENTRIES: Record<string, SimRegistryEntry> = {
       keyPoints: [
         'HCl + NaOH → NaCl + H₂O — a neutralisation reaction.',
         'Both products are colourless, so the reaction is invisible on its own. The pink you see is phenolphthalein, an indicator added to the alkali; it turns colourless the moment the base is used up.',
+        'Specks of salt appear through the liquid and dissolve away instead of sinking. Sodium chloride is soluble, so no solid ever forms — compare the barium sulfate simulation, where the product is insoluble and settles into a layer on the bottom.',
         'The temperature readout rises slightly — neutralisation is exothermic.',
         'Equal moles of a strong acid and a strong base neutralise completely, leaving a neutral salt solution.',
         'Note that nothing fizzes here: an acid and an alkali produce only a salt and water. Bubbling means a carbonate or a metal is involved instead.',

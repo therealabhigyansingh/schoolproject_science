@@ -100,3 +100,24 @@ export const integrate: Behaviour = {
     p.y += p.vy * dt;
   },
 };
+
+/**
+ * Ramps opacity to zero over the last `fraction` of a particle's life, so a
+ * finite-lifetime particle dissolves out of view instead of blinking out of
+ * existence on the frame its age passes its lifetime.
+ *
+ * Particles with an infinite lifetime — settling precipitate grains, say — are
+ * left alone: they have no "last fraction" to fade over, and they are supposed
+ * to stay.
+ */
+export function fadeOut(fraction = 0.4): Behaviour {
+  const span = Math.min(1, Math.max(1e-6, fraction));
+  return {
+    name: 'fadeOut',
+    apply(p) {
+      if (!Number.isFinite(p.lifetime) || p.lifetime <= 0) return;
+      const remaining = 1 - p.age / p.lifetime;
+      p.opacity = remaining >= span ? p.baseOpacity : p.baseOpacity * Math.max(0, remaining / span);
+    },
+  };
+}

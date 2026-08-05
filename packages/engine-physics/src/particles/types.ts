@@ -9,6 +9,12 @@ export interface Particle {
   r: number;
   fill: string;
   opacity: number;
+  /**
+   * The opacity this particle was spawned with. `fadeOut` scales against this
+   * rather than against the live `opacity`, which would compound every frame
+   * and black the particle out almost immediately.
+   */
+  readonly baseOpacity: number;
   shape: 'circle' | 'square' | 'triangle';
   alive: boolean;
 }

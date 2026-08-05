@@ -1,4 +1,5 @@
 import { hexToLab } from '@sci/core-math';
+import { floorY } from './geometry.js';
 import { describe, expect, it } from 'vitest';
 import { ReactionVesselBenchSim } from './ReactionVesselBenchSim.js';
 import type { ReactionVesselBenchConfig } from './config.js';
@@ -378,5 +379,102 @@ describe('ReactionVesselBenchSim — precipitate visibility', () => {
     sim.mix();
     for (let i = 0; i < 120; i++) sim.step(DT);
     expect(turbidityOpacity(sim)).toBe(0);
+  });
+});
+
+/**
+ * A neutralisation makes a salt, but sodium chloride is *soluble* — it goes
+ * straight into solution and never forms a solid. Showing it settle like
+ * barium sulfate would teach the opposite of the distinction the precipitate
+ * reactions exist to draw, so these specks must dissolve and never pile up.
+ */
+describe('ReactionVesselBenchSim — soluble salt forming (dissolvingProduct)', () => {
+  const particles = (sim: ReactionVesselBenchSim): readonly { x: number; y: number; opacity?: number }[] => {
+    const layer = sim.getScene(0).find((n) => n.id === 'reaction-particles') as {
+      particles: readonly { x: number; y: number; opacity?: number }[];
+    };
+    return layer.particles;
+  };
+  const turbidity = (sim: ReactionVesselBenchSim): number => {
+    const vessel = sim.getScene(0).find((n) => n.id === 'vessel') as { children: readonly { id: string; opacity?: number }[] };
+    return vessel.children.find((c) => c.id === 'vessel-turbidity')?.opacity ?? 0;
+  };
+
+  function neutralisation(): ReactionVesselBenchSim {
+    return new ReactionVesselBenchSim({
+      id: 'test-neutralisation-salt',
+      title: 'Neutralisation',
+      reactionId: 'neutralisationHclNaoh',
+      vesselKind: 'beaker',
+      reactionDurationS: 3,
+      reagents: [
+        { substanceId: 'hydrochloricAcid', label: 'A', min: 0.2, max: 2, default: 1.5, unit: 'mol' },
+        { substanceId: 'sodiumHydroxide', label: 'B', min: 0.2, max: 2, default: 1.5, unit: 'mol' },
+      ],
+    });
+  }
+
+  it('shows salt appearing while the reaction runs', () => {
+    const sim = neutralisation();
+    expect(particles(sim)).toHaveLength(0); // nothing before mixing
+    sim.mix();
+    for (let i = 0; i < 90; i++) sim.step(DT);
+    expect(particles(sim).length).toBeGreaterThan(3);
+  });
+
+  it('never lets a speck settle on the floor', () => {
+    const sim = neutralisation();
+    sim.mix();
+    const floor = floorY('beaker');
+    for (let i = 0; i < 60 * 6; i++) {
+      sim.step(DT);
+      for (const p of particles(sim)) {
+        // Comfortably clear of the bottom for its whole life. `settleFloor`
+        // pins anything reaching the floor, so a speck that got there would
+        // sit motionless until it faded — reading as a settled solid.
+        expect(p.y).toBeLessThan(floor - 12);
+      }
+    }
+  });
+
+  it('clears them all away once the reaction has finished', () => {
+    const sim = neutralisation();
+    sim.mix();
+    for (let i = 0; i < 60 * 10; i++) sim.step(DT);
+    // A soluble salt leaves no solid behind — unlike a precipitate, which
+    // stays on the floor indefinitely.
+    expect(particles(sim)).toHaveLength(0);
+  });
+
+  it('fades them out rather than blinking them away', () => {
+    const sim = neutralisation();
+    sim.mix();
+    for (let i = 0; i < 60 * 2; i++) sim.step(DT);
+    const opacities = particles(sim).map((p) => p.opacity ?? 1);
+    expect(opacities.length).toBeGreaterThan(3);
+    // Specks are spawned continuously, so at any moment some are fresh and
+    // some are partway through dissolving.
+    expect(Math.min(...opacities)).toBeLessThan(Math.max(...opacities));
+  });
+
+  it('does not cloud the liquid, because nothing is actually suspended', () => {
+    const sim = neutralisation();
+    sim.mix();
+    for (let i = 0; i < 60 * 4; i++) {
+      sim.step(DT);
+      expect(turbidity(sim)).toBe(0);
+    }
+  });
+
+  it('stays deterministic: the same seed replays the same specks', () => {
+    const a = neutralisation();
+    const b = neutralisation();
+    a.mix();
+    b.mix();
+    for (let i = 0; i < 120; i++) {
+      a.step(DT);
+      b.step(DT);
+    }
+    expect(particles(b)).toEqual(particles(a));
   });
 });
