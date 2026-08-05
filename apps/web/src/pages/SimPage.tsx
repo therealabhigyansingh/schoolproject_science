@@ -7,6 +7,10 @@ import {
   type RayOpticsBenchConfig,
   RefractionBenchView,
   type RefractionBenchConfig,
+  PlotBenchView,
+  type PlotBenchConfig,
+  EyeBenchView,
+  type EyeBenchConfig,
   ReactionVesselBenchView,
   type ReactionVesselBenchConfig,
 } from '@sci/compositions';
@@ -32,6 +36,10 @@ function TemplateView({ entry }: { entry: SimRegistryEntry }) {
       return <FieldViewerView config={entry.config as FieldViewerConfig} />;
     case 'refraction-bench':
       return <RefractionBenchView config={entry.config as RefractionBenchConfig} />;
+    case 'plot-bench':
+      return <PlotBenchView config={entry.config as PlotBenchConfig} />;
+    case 'eye-bench':
+      return <EyeBenchView config={entry.config as EyeBenchConfig} />;
     default: {
       const unhandled: never = entry.template;
       throw new Error(`No view registered for template "${String(unhandled)}"`);
