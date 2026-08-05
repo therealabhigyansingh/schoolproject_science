@@ -82,6 +82,29 @@ export const REFRACTION_ENTRIES: Record<string, SimRegistryEntry> = {
     },
   },
 
+  'P-22': {
+    id: 'P-22',
+    template: 'refraction-bench',
+    config: {
+      id: 'P-22',
+      title: 'Rainbow Formation in a Raindrop',
+      scene: 'raindrop',
+      impactParameter: { min: 0.15, max: 0.97, default: 0.84, step: 0.01 },
+      hint: 'Move the ray up and down the drop. The angle it comes back at barely changes near the top — which is why the light piles up there and a rainbow appears at one particular angle.',
+    },
+    explanation: {
+      concept: 'A rainbow is sunlight refracted, dispersed, internally reflected and refracted again by millions of raindrops. Each drop sends every colour back at its own angle, and you see whichever colour happens to be aimed at your eye.',
+      keyPoints: [
+        'Light refracts and disperses as it enters the drop, reflects off the inside of the far surface, and disperses further as it leaves.',
+        'Red emerges at about 42° to the incoming sunlight and violet at about 40°, which is why red is on the outside of the bow.',
+        'The angle changes very little for rays striking near the top of the drop, so light concentrates there — that concentration is what makes the bow bright at one angle.',
+        'A rainbow is always seen with your back to the sun, in the direction opposite it.',
+        'The reflection inside the drop is a partial one, not total internal reflection — some light passes straight out of the back and is simply not part of the bow.',
+      ],
+      ncertRef: 'NCERT Ch 10, §10.5, Fig 10.7',
+    },
+  },
+
   'P-19': {
     id: 'P-19',
     template: 'refraction-bench',

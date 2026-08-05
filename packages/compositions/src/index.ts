@@ -1,5 +1,6 @@
 export * from './shared/range.js';
 export * from './circuit-board/index.js';
+export * from './em-machine/index.js';
 export * from './eye-bench/index.js';
 export * from './field-viewer/index.js';
 export * from './plot-bench/index.js';

@@ -27,7 +27,7 @@ const CH10: CatalogEntry[] = [
   { id: 'P-19', chapterId: 'ch10', title: 'Refraction Through a Prism', tier: 'standard', status: 'available', ncertRef: '§10.3', summary: 'Angle of deviation for a prism, and how it grows with the refracting angle.', template: 'refraction-bench' },
   { id: 'P-20', chapterId: 'ch10', title: 'Dispersion of White Light', tier: 'standard', status: 'available', ncertRef: 'Fig 10.5', summary: 'A glass prism splits white light into a spectrum, violet deviated most.', template: 'refraction-bench' },
   { id: 'P-21', chapterId: 'ch10', title: 'Recombination of the Spectrum', tier: 'standard', status: 'available', ncertRef: 'Fig 10.6', summary: 'A second inverted prism recombines the spectrum into white light.', template: 'refraction-bench' },
-  { id: 'P-22', chapterId: 'ch10', title: 'Rainbow Formation', tier: 'showcase', status: 'planned', ncertRef: 'Fig 10.7-10.8', summary: 'Dispersion and total internal reflection inside a raindrop, scaled up to a sky-scale rainbow.' },
+  { id: 'P-22', chapterId: 'ch10', title: 'Rainbow Formation in a Raindrop', tier: 'showcase', status: 'available', ncertRef: 'Fig 10.7-10.8', summary: 'Dispersion and internal reflection inside a single raindrop, and why the bow appears at one angle.', template: 'refraction-bench' },
   { id: 'P-23', chapterId: 'ch10', title: 'Atmospheric Refraction — Twinkling Stars', tier: 'standard', status: 'planned', ncertRef: 'Fig 10.9', summary: 'Why stars appear to twinkle and shift position.' },
   { id: 'P-24', chapterId: 'ch10', title: 'Advanced Sunrise / Delayed Sunset', tier: 'standard', status: 'planned', ncertRef: 'Fig 10.10', summary: 'Atmospheric refraction makes the sun visible before actual sunrise.' },
   { id: 'P-25', chapterId: 'ch10', title: 'Tyndall Effect', tier: 'standard', status: 'planned', ncertRef: '§10.6.1', summary: 'Scattering of light by colloidal particles.' },
@@ -55,10 +55,10 @@ const CH12: CatalogEntry[] = [
   { id: 'P-39', chapterId: 'ch12', title: 'Field of a Straight Conductor — Right-Hand Thumb Rule', tier: 'standard', status: 'available', ncertRef: '§12.2.1', summary: 'Concentric circular field lines around a wire, and the right-hand thumb rule that gives their direction.', template: 'field-viewer' },
   { id: 'P-40', chapterId: 'ch12', title: 'Field of a Circular Loop', tier: 'standard', status: 'available', ncertRef: '§12.2.3', summary: 'Magnetic field pattern of a current loop, straight along the axis and circular near the wire.', template: 'field-viewer' },
   { id: 'P-41', chapterId: 'ch12', title: 'Solenoid Field and the Electromagnet', tier: 'showcase', status: 'available', ncertRef: '§12.2.4', summary: 'A solenoid behaves like a bar magnet; add turns and current to strengthen the field.', template: 'field-viewer' },
-  { id: 'P-42', chapterId: 'ch12', title: 'Force on a Current-Carrying Conductor', tier: 'standard', status: 'planned', ncertRef: 'Fig 12.13', summary: 'Fleming’s left-hand rule.' },
-  { id: 'P-43', chapterId: 'ch12', title: 'DC Electric Motor', tier: 'showcase', status: 'planned', ncertRef: '§12.4', summary: 'A cutaway of a split-ring commutated DC motor.' },
-  { id: 'P-44', chapterId: 'ch12', title: 'Electromagnetic Induction', tier: 'showcase', status: 'planned', ncertRef: '§12.5', summary: 'A magnet moved through a coil induces a current.' },
-  { id: 'P-45', chapterId: 'ch12', title: 'AC / DC Generator', tier: 'standard', status: 'planned', ncertRef: '§12.5.1', summary: 'Output waveform of an AC vs DC generator.' },
+  { id: 'P-42', chapterId: 'ch12', title: 'Force on a Current-Carrying Conductor', tier: 'standard', status: 'available', ncertRef: 'Fig 12.13', summary: 'Fleming’s left-hand rule, and how the force changes with current and field.', template: 'em-machine' },
+  { id: 'P-43', chapterId: 'ch12', title: 'DC Electric Motor', tier: 'showcase', status: 'available', ncertRef: '§12.4', summary: 'A split-ring commutator keeps the coil turning the same way every half turn.', template: 'em-machine' },
+  { id: 'P-44', chapterId: 'ch12', title: 'Electromagnetic Induction', tier: 'showcase', status: 'available', ncertRef: '§12.5', summary: 'A magnet moved through a coil induces a current — but only while it moves.', template: 'em-machine' },
+  { id: 'P-45', chapterId: 'ch12', title: 'AC and DC Generators', tier: 'standard', status: 'available', ncertRef: '§12.5.1', summary: 'The same coil gives alternating or direct current depending only on the rings.', template: 'em-machine' },
   { id: 'P-46', chapterId: 'ch12', title: 'Domestic Wiring', tier: 'standard', status: 'planned', ncertRef: 'Fig 12.15', summary: 'Live/neutral/earth, MCB, and an earthing fault.' },
 ];
 

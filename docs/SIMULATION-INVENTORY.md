@@ -22,7 +22,11 @@ process timeline) can represent an entry as configuration, and whether it's a **
 
 | Template | Covers | Inventory IDs |
 |---|---|---|
-| Ray-optics bench **(built)** | Mirrors, lenses, ray diagrams | P-01–P-13, P-19 (built: P-01–P-03, P-10, P-11) |
+| Ray-optics bench **(built)** | Mirrors, lenses, ray diagrams | P-01–P-13 (built: P-01–P-03, P-10, P-11) |
+| Refraction bench **(built)** | Snell, slab, prism, dispersion, recombination, apparent depth, raindrop | P-07–P-09, P-19–P-22 (all built) |
+| Plot bench **(built)** | Relations rather than pictures | P-04, P-12, P-29, P-36 (all built) |
+| Eye bench **(built)** | The eye as a lens focusing onto a retina | P-14–P-18 (all built) |
+| EM machine **(built)** | Motor effect, motor, induction, generator | P-42–P-45 (all built) |
 | Reaction / vessel bench **(built)** | Any reaction with reagents → products → observable effects | C-01–C-38 (Ch 1–3), most of C-45–C-51 (built: C-08, C-09, C-16) |
 | Circuit board **(built)** | Series/parallel resistor networks, Ohm's law, heating effect, short circuit | P-27–P-36 (built: P-27, P-28, P-31–P-35) |
 | Field viewer **(built)** | Bar magnet / wire / loop / solenoid field lines + compass | P-37–P-41 (all built) |

@@ -24,7 +24,16 @@ export type RefractionScene =
   /** Dispersing prism plus an inverted one that recombines the spectrum (P-21). */
   | 'recombination'
   /** Coin in a beaker: real depth versus apparent depth (P-09). */
-  | 'apparent-depth';
+  | 'apparent-depth'
+  /**
+   * A single raindrop: refract in, total internal reflection off the back,
+   * refract out — traced per wavelength, which is a rainbow (P-22).
+   *
+   * The drop is a circle, and the tracer takes polygons; a many-sided regular
+   * polygon is close enough that the emergent angles land within a fraction of
+   * a degree of the textbook 42°, and it costs nothing over a special case.
+   */
+  | 'raindrop';
 
 export interface RefractionBenchConfig {
   readonly id: string;
@@ -38,6 +47,12 @@ export interface RefractionBenchConfig {
   readonly apexAngle?: RangeSpec;
   /** Real depth of the coin, in stage units. `apparent-depth` only. */
   readonly depth?: RangeSpec;
+  /**
+   * Where the ray strikes the drop, as a fraction of its radius from the
+   * centre. `raindrop` only — it is the one thing that decides which colour
+   * comes back towards the observer.
+   */
+  readonly impactParameter?: RangeSpec;
   /** Offer a control to send the ray from inside the denser medium. `interface` only. */
   readonly allowRayFromDenser?: boolean;
   readonly hint?: string;

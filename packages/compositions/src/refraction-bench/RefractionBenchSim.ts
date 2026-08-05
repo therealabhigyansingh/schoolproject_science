@@ -1,6 +1,7 @@
 import { type Vec2, vec2 } from '@sci/core-math';
 import {
   CROWN_GLASS_CAUCHY,
+  WATER_CAUCHY,
   REFRACTIVE_INDEX,
   type RefractiveBody,
   SPECTRUM,
@@ -76,6 +77,16 @@ function buildSchema(config: RefractionBenchConfig): ParamSchema {
       default: config.depth.default,
     };
   }
+  if (config.impactParameter) {
+    schema.impactParameter = {
+      kind: 'number',
+      label: 'Where the ray strikes the drop',
+      min: config.impactParameter.min,
+      max: config.impactParameter.max,
+      step: config.impactParameter.step ?? 0.02,
+      default: config.impactParameter.default,
+    };
+  }
   if (config.allowRayFromDenser) {
     schema.fromDenser = {
       kind: 'boolean',
@@ -96,6 +107,24 @@ function prismVertices(apexDeg: number): Vec2[] {
 }
 
 const SLAB_VERTICES: Vec2[] = [vec2(200, 85), vec2(320, 85), vec2(320, 215), vec2(200, 215)];
+
+/** Radius of the drawn raindrop, and how finely its circle is approximated. */
+const DROP = { radius: 88, sides: 72 };
+
+/**
+ * A regular polygon standing in for a spherical raindrop. The tracer works on
+ * polygons; 72 sides puts each facet under 5 degrees, which lands the emergent
+ * ray within a fraction of a degree of the true circle — close enough that the
+ * rainbow angle comes out right without a separate circle intersection path.
+ */
+function dropVertices(): Vec2[] {
+  const points: Vec2[] = [];
+  for (let i = 0; i < DROP.sides; i++) {
+    const angle = (i / DROP.sides) * Math.PI * 2;
+    points.push(vec2(CENTRE.x + Math.cos(angle) * DROP.radius, CENTRE.y + Math.sin(angle) * DROP.radius));
+  }
+  return points;
+}
 
 /** The denser medium of the flat-interface scene: everything below the boundary. */
 const INTERFACE_VERTICES: Vec2[] = [vec2(20, 150), vec2(500, 150), vec2(500, 292), vec2(20, 292)];
@@ -171,6 +200,8 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
         return { vertices: SLAB_VERTICES, refractiveIndex };
       case 'apparent-depth':
         return { vertices: INTERFACE_VERTICES, refractiveIndex };
+      case 'raindrop':
+        return { vertices: dropVertices(), refractiveIndex };
       default:
         return { vertices: prismVertices(this.apexDeg), refractiveIndex };
     }
@@ -197,6 +228,13 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
       return { origin: vec2(hit.x - direction.x * 170, hit.y - direction.y * 170), direction };
     }
 
+    if (this.config.scene === 'raindrop') {
+      // Sunlight arrives effectively parallel, so the ray is horizontal and
+      // the only thing that varies is how far off centre it strikes.
+      const impact = (this.params.getAll().impactParameter as number) ?? 0.7;
+      return { origin: vec2(20, CENTRE.y - impact * DROP.radius), direction: vec2(1, 0) };
+    }
+
     // Slab and prism faces are vertical-ish, so the ray runs left to right and
     // the incidence angle tilts it about the horizontal.
     const direction = vec2(Math.cos(theta - Math.PI / 6), Math.sin(theta - Math.PI / 6));
@@ -206,7 +244,7 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
   /** One traced path per wavelength for the dispersing scenes, otherwise a single ray. */
   private tracedRays(): { colour: string; trace: ReturnType<typeof traceRayThroughBody> }[] {
     const { origin, direction } = this.incidentRay();
-    const disperses = this.config.scene === 'dispersion' || this.config.scene === 'recombination';
+    const disperses = this.config.scene === 'dispersion' || this.config.scene === 'recombination' || this.config.scene === 'raindrop';
 
     if (!disperses) {
       const body = this.bodyFor(this.config.scene, this.refractiveIndex);
@@ -214,9 +252,23 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
     }
 
     return SPECTRUM.map((colour) => {
-      const n = cauchyIndex(colour.wavelengthNm, CROWN_GLASS_CAUCHY.a, CROWN_GLASS_CAUCHY.b);
-      const body = this.bodyFor('prism', n);
-      return { colour: colour.hex, trace: traceRayThroughBody(origin, direction, body, { rayLength: RAY_LENGTH }) };
+      // A raindrop is water, not glass, and needs water's own Cauchy
+      // constants. Shifting the glass curve down to water's index instead
+      // leaves the spread far too wide, which pushes violet past the drop's
+      // critical angle so it takes an extra internal bounce and leaves at a
+      // fixed angle regardless of where the ray struck.
+      const cauchy = this.config.scene === 'raindrop' ? WATER_CAUCHY : CROWN_GLASS_CAUCHY;
+      const index = cauchyIndex(colour.wavelengthNm, cauchy.a, cauchy.b);
+      const body = this.bodyFor(this.config.scene === 'raindrop' ? 'raindrop' : 'prism', index);
+      return {
+        colour: colour.hex,
+        trace: traceRayThroughBody(origin, direction, body, {
+          rayLength: RAY_LENGTH,
+          // Follow the internally reflected ray — the one that comes back
+          // towards an observer and makes a rainbow. See the option's note.
+          internalReflectionsBeforeExit: this.config.scene === 'raindrop' ? 1 : 0,
+        }),
+      };
     });
   }
 
@@ -258,6 +310,8 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
         return `${this.config.title}: emerges parallel to the incident ray, shifted sideways by ${state.lateralShift.toFixed(1)}.`;
       case 'apparent-depth':
         return `${this.config.title}: the coin looks ${state.apparentDepthValue.toFixed(1)} deep instead of ${((this.params.getAll().depth as number) ?? 60).toFixed(0)}.`;
+      case 'raindrop':
+        return `${this.config.title}: each colour leaves the drop at its own angle — that is why a rainbow has bands.`;
       case 'dispersion':
       case 'recombination':
         return `${this.config.title}: violet is deviated most, red least — that spread is the spectrum.`;
@@ -301,6 +355,31 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
           fontSize: 12,
           fill: 'var(--text-secondary)',
           textAnchor: 'start',
+        },
+      ];
+    }
+
+    if (scene === 'raindrop') {
+      return [
+        {
+          type: 'circle',
+          id: 'body-drop',
+          cx: CENTRE.x,
+          cy: CENTRE.y,
+          r: DROP.radius,
+          fill: GLASS_FILL,
+          stroke: 'var(--border-strong)',
+          strokeWidth: 1.5,
+        },
+        {
+          type: 'text',
+          id: 'body-drop-label',
+          x: CENTRE.x,
+          y: CENTRE.y + DROP.radius + 20,
+          text: 'a single raindrop',
+          fontSize: 11,
+          fill: 'var(--text-tertiary)',
+          textAnchor: 'middle',
         },
       ];
     }

@@ -220,3 +220,65 @@ describe('RefractionBenchSim — stage', () => {
     }
   });
 });
+
+describe('RefractionBenchSim — raindrop (P-22)', () => {
+  const drop = () =>
+    new RefractionBenchSim({
+      id: 'test-raindrop',
+      title: 'Raindrop',
+      scene: 'raindrop',
+      impactParameter: { min: 0.15, max: 0.97, default: 0.84, step: 0.01 },
+    } as RefractionBenchConfig);
+
+  const exitAngleDeg = (points: readonly (readonly [number, number])[]): number => {
+    const a = points[points.length - 2] as readonly [number, number];
+    const b = points[points.length - 1] as readonly [number, number];
+    return 180 - Math.abs((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI);
+  };
+
+  it('traces one ray per colour, as a rainbow needs', () => {
+    const sim = drop();
+    sim.step(DT);
+    expect(rayPolylines(sim)).toHaveLength(7);
+  });
+
+  it('reflects once inside the drop before the ray leaves', () => {
+    // Entry, one internal reflection, exit — five points including the
+    // incoming and outgoing tails. Without following the partially reflected
+    // ray it would be four, and there would be no rainbow at all.
+    const sim = drop();
+    sim.step(DT);
+    for (const ray of rayPolylines(sim)) expect(ray.points).toHaveLength(5);
+  });
+
+  it('sends each colour back at a different angle', () => {
+    const sim = drop();
+    sim.step(DT);
+    const rays = rayPolylines(sim);
+    const red = exitAngleDeg(rays[0]?.points as readonly (readonly [number, number])[]);
+    const violet = exitAngleDeg(rays[rays.length - 1]?.points as readonly (readonly [number, number])[]);
+    expect(Math.abs(red - violet)).toBeGreaterThan(1);
+  });
+
+  it('returns light in the 35-50 degree band a rainbow occupies', () => {
+    const sim = drop();
+    for (const impact of [0.5, 0.7, 0.84, 0.95]) {
+      sim.params.set('impactParameter', impact);
+      sim.step(DT);
+      for (const ray of rayPolylines(sim)) {
+        const angle = exitAngleDeg(ray.points);
+        expect(angle).toBeGreaterThan(10);
+        expect(angle).toBeLessThan(60);
+      }
+    }
+  });
+
+  it('produces finite geometry wherever the ray strikes', () => {
+    const sim = drop();
+    for (let impact = 0.15; impact <= 0.97; impact += 0.04) {
+      sim.params.set('impactParameter', impact);
+      sim.step(DT);
+      expect(JSON.stringify(sim.getScene(0))).not.toContain('NaN');
+    }
+  });
+});

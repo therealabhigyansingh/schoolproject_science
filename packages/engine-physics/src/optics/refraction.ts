@@ -103,6 +103,14 @@ export const SPECTRUM = [
  */
 export const CROWN_GLASS_CAUCHY = { a: 1.489, b: 0.0106 } as const;
 
+/**
+ * The same for water, which is what a raindrop is made of. Water disperses
+ * far less than glass — about 1.331 for red against 1.344 for violet — so `B`
+ * is again exaggerated to keep the bands apart on a projector while `A` holds
+ * the index at its real 1.33 for yellow light.
+ */
+export const WATER_CAUCHY = { a: 1.3175, b: 0.0043 } as const;
+
 /** Refracts a direction vector at a surface. `normal` must be unit length. Null on total internal reflection. */
 export function refractDirection(incident: Vec2, normal: Vec2, n1: number, n2: number): Vec2 | null {
   const ratio = n1 / n2;
@@ -196,6 +204,21 @@ export interface RayTraceOptions {
   readonly rayLength?: number;
   /** Guard against a ray bouncing forever inside a body. */
   readonly maxInternalReflections?: number;
+  /**
+   * Follow the ray that reflects internally this many times before being
+   * allowed to leave, even where Snell's law would let it out.
+   *
+   * This is not a fudge — it is the only way to trace a rainbow honestly. At
+   * every internal surface some light refracts out and some reflects back;
+   * which one you see depends on where you stand. Inside a spherical drop the
+   * internal angle never reaches water's critical angle, so a tracer that only
+   * reflects when refraction is impossible always lets the ray straight out of
+   * the back and never produces a rainbow at all. Setting this to 1 follows
+   * the partially reflected component instead — the ray that actually reaches
+   * an observer's eye, and the one NCERT §10.5 describes as being "reflected
+   * internally" before leaving.
+   */
+  readonly internalReflectionsBeforeExit?: number;
 }
 
 /**
@@ -210,6 +233,7 @@ export interface RayTraceOptions {
 export function traceRayThroughBody(origin: Vec2, direction: Vec2, body: RefractiveBody, options: RayTraceOptions = {}): TracedRay {
   const rayLength = options.rayLength ?? 400;
   const maxBounces = options.maxInternalReflections ?? 8;
+  const forcedReflections = options.internalReflectionsBeforeExit ?? 0;
   const outside = body.outsideIndex ?? REFRACTIVE_INDEX.air;
   const inside = body.refractiveIndex;
 
@@ -242,7 +266,7 @@ export function traceRayThroughBody(origin: Vec2, direction: Vec2, body: Refract
     if (!hit) break; // numerically escaped the body; stop rather than loop
 
     points.push(hit.point);
-    const out = refractDirection(heading, hit.normal, inside, outside);
+    const out = internalReflections < forcedReflections ? null : refractDirection(heading, hit.normal, inside, outside);
     if (out) {
       exitDirection = out;
       points.push(vec2(hit.point.x + out.x * rayLength, hit.point.y + out.y * rayLength));

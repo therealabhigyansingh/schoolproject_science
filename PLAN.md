@@ -622,18 +622,40 @@ registry drifting apart (it has already caught title mismatches twice), and
 catalog itself — so a new entry is covered the moment it is added, with nobody having to
 remember to write a test.
 
-**Not yet built:** **anatomy viewer** and **process timeline** (§6.5–6.6) remain unbuilt.
-129 catalog entries are honestly marked `planned`.
+Then, in the second physics pass, four more templates and a refraction subsystem:
 
-The remaining Ch 9–10 optics entries are **not** blocked on a template — they are blocked on
-two small missing pieces, and it is worth being precise rather than counting them as nearly
-done. P-04 and P-12 (formula/magnification explorers) need a reusable **plot** component,
-which does not exist. P-06 (focal length by distant object) needs the bench's fixed
-`distanceScale` to become adaptive — at u ≈ 250 cm the object currently lands off-stage.
-P-13 (combination bench) needs multiple elements on one axis. P-19–P-21 (prism, dispersion,
-recombination) need **refraction** in `engine-physics/optics`, which is genuinely absent.
-Shipping these as configs against today's bench would produce near-duplicates of P-02 rather
-than the demonstrations the syllabus asks for.
+| Template | Covers | Entries |
+|---|---|---|
+| §6.9 refraction bench | Snell, slab, prism, dispersion, recombination, apparent depth, raindrop | P-07, P-08, P-09, P-19, P-20, P-21, P-22 |
+| §6.10 plot bench | Relations rather than pictures | P-04, P-12, P-29, P-36 |
+| §6.11 eye bench | The eye as a lens focusing onto a retina | P-14 – P-18 |
+| §6.12 EM machine | The motor effect and its converse | P-42 – P-45 |
+
+**Physics is now 37 of 46 entries built.**
+
+**Not yet built:** **anatomy viewer** and **process timeline** (§6.5–6.6) remain unbuilt.
+109 catalog entries are marked `planned`.
+
+The nine physics entries still outstanding are each blocked on something specific, recorded
+here rather than counted as nearly done:
+
+- **P-06** (focal length by distant object) needs the ray-optics bench's fixed
+  `distanceScale` to become adaptive — at u ≈ 250 cm the object lands off-stage today.
+- **P-13** (combination bench) needs multiple elements on one axis.
+- **P-05** (sign-convention trainer) is an exercise, not a simulation: it wants a
+  question/answer interaction the platform has no component for.
+- **P-23, P-24** (atmospheric refraction: twinkling stars, advanced sunrise) need a
+  *graded* refractive index — light curving continuously through an atmosphere, rather than
+  refracting at discrete surfaces as every body in the refraction engine does today.
+- **P-25, P-26** (Tyndall, Rayleigh scattering) need a scattering model. Nothing in the
+  optics engine scatters; it only refracts and reflects.
+- **P-30** (electron drift) needs a conductor-interior view at a completely different scale
+  from the circuit schematic.
+- **P-46** (domestic wiring) is a labelled installation diagram rather than a solved
+  circuit, so it wants the anatomy viewer (§6.5) more than the circuit board.
+
+Shipping any of these as a config against an existing template would produce something that
+looks like the neighbouring simulation rather than the demonstration the syllabus asks for.
 
 ### Phase 2 — Fill the catalog (2–4 weeks, most of the remaining time)
 Work chapter by chapter, cheapest first: ray-optics (Ch 9–10, ~20 entries), reactions

@@ -11,6 +11,8 @@ import {
   type PlotBenchConfig,
   EyeBenchView,
   type EyeBenchConfig,
+  EmMachineView,
+  type EmMachineConfig,
   ReactionVesselBenchView,
   type ReactionVesselBenchConfig,
 } from '@sci/compositions';
@@ -40,6 +42,8 @@ function TemplateView({ entry }: { entry: SimRegistryEntry }) {
       return <PlotBenchView config={entry.config as PlotBenchConfig} />;
     case 'eye-bench':
       return <EyeBenchView config={entry.config as EyeBenchConfig} />;
+    case 'em-machine':
+      return <EmMachineView config={entry.config as EmMachineConfig} />;
     default: {
       const unhandled: never = entry.template;
       throw new Error(`No view registered for template "${String(unhandled)}"`);

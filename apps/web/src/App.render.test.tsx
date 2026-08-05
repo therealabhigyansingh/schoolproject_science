@@ -50,11 +50,11 @@ describe('App shell — catalog navigation', () => {
 
   it('renders a "planned" simulation as a stub page rather than 404ing', () => {
     render(
-      <MemoryRouter initialEntries={['/sim/P-22']}>
+      <MemoryRouter initialEntries={['/sim/P-25']}>
         <App />
       </MemoryRouter>,
     );
-    expect(screen.getByText('Rainbow Formation')).toBeInTheDocument();
+    expect(screen.getByText('Tyndall Effect')).toBeInTheDocument();
     expect(screen.getByText(/planned but not yet built/i)).toBeInTheDocument();
   });
 });
