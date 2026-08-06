@@ -13,6 +13,8 @@ import {
   type EyeBenchConfig,
   EmMachineView,
   type EmMachineConfig,
+  MoleculeBenchView,
+  type MoleculeBenchConfig,
   ReactionVesselBenchView,
   type ReactionVesselBenchConfig,
 } from '@sci/compositions';
@@ -44,6 +46,8 @@ function TemplateView({ entry }: { entry: SimRegistryEntry }) {
       return <EyeBenchView config={entry.config as EyeBenchConfig} />;
     case 'em-machine':
       return <EmMachineView config={entry.config as EmMachineConfig} />;
+    case 'molecule-bench':
+      return <MoleculeBenchView config={entry.config as MoleculeBenchConfig} />;
     default: {
       const unhandled: never = entry.template;
       throw new Error(`No view registered for template "${String(unhandled)}"`);

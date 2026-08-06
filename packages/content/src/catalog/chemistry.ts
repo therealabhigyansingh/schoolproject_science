@@ -52,12 +52,12 @@ const CH3: CatalogEntry[] = [
 
 /** Ch 4 — Carbon and its Compounds. */
 const CH4: CatalogEntry[] = [
-  { id: 'C-39', chapterId: 'ch4', title: 'Covalent Bond Builder', tier: 'showcase', status: 'planned', ncertRef: '§4.1', summary: 'Electron-dot structures for H₂, O₂, N₂, H₂O, NH₃, CH₄.' },
-  { id: 'C-40', chapterId: 'ch4', title: 'Tetravalency & Catenation', tier: 'standard', status: 'planned', ncertRef: '§4.2', summary: 'Build carbon chains, branches and rings.' },
-  { id: 'C-41', chapterId: 'ch4', title: 'Saturated vs Unsaturated Bonds', tier: 'standard', status: 'planned', ncertRef: '§4.2.1', summary: 'Single, double and triple carbon-carbon bonds.' },
-  { id: 'C-42', chapterId: 'ch4', title: 'Isomer Explorer', tier: 'standard', status: 'planned', ncertRef: '§4.2.2', summary: 'Structural isomers of C₄ and C₅ compounds.' },
+  { id: 'C-39', chapterId: 'ch4', title: 'Covalent Bonds — Sharing Electrons', tier: 'showcase', status: 'available', ncertRef: '§4.1', summary: 'Electron-dot structures for H₂, O₂, N₂, H₂O, NH₃ and CH₄, with the bonds drawn as the shared electrons themselves.', template: 'molecule-bench' },
+  { id: 'C-40', chapterId: 'ch4', title: 'Tetravalency and Catenation', tier: 'standard', status: 'available', ncertRef: '§4.2', summary: 'Build carbon chains and rings of any length — every carbon comes out with four bonds because valency is the rule the picture is generated from.', template: 'molecule-bench' },
+  { id: 'C-41', chapterId: 'ch4', title: 'Saturated and Unsaturated Compounds', tier: 'standard', status: 'available', ncertRef: '§4.2.1', summary: 'Single, double and triple carbon-carbon bonds, and the two hydrogens lost each time.', template: 'molecule-bench' },
+  { id: 'C-42', chapterId: 'ch4', title: 'Isomers — Same Formula, Different Structure', tier: 'standard', status: 'available', ncertRef: '§4.2.2', summary: 'The isomers of butane and pentane: identical molecular formula, different skeletons.', template: 'molecule-bench' },
   { id: 'C-43', chapterId: 'ch4', title: 'Homologous Series Generator', tier: 'standard', status: 'planned', ncertRef: '§4.2.4', summary: 'Boiling/melting point trends down a homologous series.' },
-  { id: 'C-44', chapterId: 'ch4', title: 'Functional Group & Nomenclature Trainer', tier: 'standard', status: 'planned', ncertRef: '§4.2.5', summary: 'Tag functional groups and practise IUPAC naming.' },
+  { id: 'C-44', chapterId: 'ch4', title: 'Functional Groups', tier: 'standard', status: 'available', ncertRef: '§4.2.5', summary: 'Hang an alcohol, halogen, amine or carbonyl group on a chain and watch the formula follow.', template: 'molecule-bench' },
   { id: 'C-45', chapterId: 'ch4', title: 'Combustion — Sooty vs Clean Flame', tier: 'standard', status: 'planned', ncertRef: '§4.3.1', summary: 'Oxygen supply and flame character.' },
   { id: 'C-46', chapterId: 'ch4', title: 'Oxidation — Ethanol to Ethanoic Acid', tier: 'standard', status: 'available', ncertRef: '§4.4.1', summary: 'Alkaline KMnO₄ oxidises ethanol to ethanoic acid.', template: 'reaction-vessel-bench' },
   { id: 'C-47', chapterId: 'ch4', title: 'Addition — Hydrogenating Vegetable Oil', tier: 'standard', status: 'available', ncertRef: '§4.3.3', summary: 'Vegetable oil to vegetable ghee with a nickel catalyst.', template: 'reaction-vessel-bench' },

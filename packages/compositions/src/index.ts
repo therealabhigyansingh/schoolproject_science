@@ -3,6 +3,7 @@ export * from './circuit-board/index.js';
 export * from './em-machine/index.js';
 export * from './eye-bench/index.js';
 export * from './field-viewer/index.js';
+export * from './molecule-bench/index.js';
 export * from './plot-bench/index.js';
 export * from './ray-optics-bench/index.js';
 export * from './refraction-bench/index.js';

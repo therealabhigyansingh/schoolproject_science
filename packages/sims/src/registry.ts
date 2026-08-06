@@ -6,6 +6,7 @@ import { VISION_ENTRIES } from './entries/vision.js';
 import { MAGNETISM_ENTRIES } from './entries/magnetism.js';
 import { OPTICS_ENTRIES } from './entries/optics.js';
 import { REFRACTION_ENTRIES } from './entries/refraction.js';
+import { STRUCTURE_ENTRIES } from './entries/structures.js';
 import type { SimRegistryEntry } from './entries/types.js';
 
 export type { SimRegistryEntry, TemplateConfig, TemplateName } from './entries/types.js';
@@ -28,6 +29,7 @@ export const SIM_REGISTRY: Record<string, SimRegistryEntry> = {
   ...ELECTRICITY_ENTRIES,
   ...MAGNETISM_ENTRIES,
   ...CHEMISTRY_ENTRIES,
+  ...STRUCTURE_ENTRIES,
 };
 
 export function getSimEntry(id: string): SimRegistryEntry | undefined {
