@@ -1461,3 +1461,93 @@ describe('ReactionVesselBenchSim — a reaction driven by light', () => {
     expect(node(sim, 'sun-beam')?.opacity as number).toBeGreaterThan(dim);
   });
 });
+
+describe('ReactionVesselBenchSim — a mixture that sets, rather than one that settles', () => {
+  const plaster = () =>
+    new ReactionVesselBenchSim({
+      id: 'test-set',
+      title: 'Plaster of Paris',
+      reactionId: 'plasterOfParisSetting',
+      vesselKind: 'beaker',
+      contents: 'solid',
+      reactionDurationS: 3,
+      reagents: [
+        { substanceId: 'plasterOfParis', label: 'Plaster of Paris', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'water', label: 'Water', min: 0.2, max: 4, default: 3 },
+      ],
+    } as ReactionVesselBenchConfig);
+
+  /** The surface of a fill path: `M left bottom L left top ...`. */
+  const surfaceOf = (d: string) => Number(/M [\d.]+ [\d.]+ L [\d.]+ ([\d.]+)/.exec(d)?.[1] ?? 0);
+
+  it('stiffens right through instead of raining solid to the bottom', () => {
+    const sim = plaster();
+    sim.mix();
+    const opacities: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      run(sim, 1.2);
+      opacities.push((node(sim, 'set-mass')?.opacity ?? 0) as number);
+    }
+    for (let i = 1; i < opacities.length; i++) expect(opacities[i] as number).toBeGreaterThan(opacities[i - 1] as number);
+    // Ends up a solid block, not a haze.
+    expect(opacities[3] as number).toBeCloseTo(1, 2);
+  });
+
+  it('leaves nothing settling and nothing suspended', () => {
+    // Both would be the wrong picture: plaster does not fall through its own
+    // water and leave a clear layer on top, it takes the water up.
+    const sim = plaster();
+    sim.mix();
+    run(sim, 6);
+
+    expect((node(sim, 'vessel-turbidity')?.opacity ?? 0) as number).toBe(0);
+    // Only splash from the pour, and that is long gone by now.
+    expect(particleCount(sim)).toBe(0);
+  });
+
+  it('swells a little as the crystals interlock', () => {
+    // Which is why plaster fills a mould cleanly instead of shrinking away
+    // from it. Real but tiny, so it is drawn several times life size.
+    const sim = plaster();
+    sim.mix();
+    run(sim, 2);
+    const early = surfaceOf((node(sim, 'set-mass') as unknown as { d: string }).d);
+    run(sim, 4);
+    const late = surfaceOf((node(sim, 'set-mass') as unknown as { d: string }).d);
+    expect(late).toBeLessThan(early); // higher up the beaker: smaller y
+  });
+
+  it('says it is setting rather than precipitating', () => {
+    const sim = plaster();
+    sim.mix();
+    run(sim, 2);
+    expect(JSON.stringify(sim.getScene(0))).toContain('Setting hard');
+    run(sim, 5);
+    expect(JSON.stringify(sim.getScene(0))).toContain('Set solid');
+  });
+
+  it('still lets a real precipitate settle out of its solution', () => {
+    // The distinction is the point: barium sulphate genuinely does fall
+    // through the liquid and pile up on the bottom.
+    const sim = new ReactionVesselBenchSim({
+      id: 'test-still-settles',
+      title: 'Precipitation',
+      reactionId: 'doubleDisplacementBariumSulfate',
+      vesselKind: 'beaker',
+      reactionDurationS: 2,
+      reagents: [
+        { substanceId: 'sodiumSulfate', label: 'A', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'bariumChloride', label: 'B', min: 0.2, max: 2, default: 1 },
+      ],
+    } as ReactionVesselBenchConfig);
+    sim.mix();
+    run(sim, 1);
+    // Cloudy while it is still in suspension...
+    expect((node(sim, 'vessel-turbidity')?.opacity ?? 0) as number).toBeGreaterThan(0);
+
+    run(sim, 4);
+    // ...and a heap of grains on the bottom once it has fallen through.
+    expect(node(sim, 'set-mass')).toBeUndefined();
+    expect(particleCount(sim)).toBeGreaterThan(0);
+  });
+});

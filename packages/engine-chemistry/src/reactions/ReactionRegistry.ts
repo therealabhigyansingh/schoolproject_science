@@ -285,10 +285,10 @@ export const REACTIONS: Record<string, Reaction> = {
     products: [{ substanceId: 'gypsum', coefficient: 2 }],
     effects: [
       { type: 'tempDelta', celsius: 8 },
-      // Setting *is* a solid appearing: the slurry visibly thickens and goes
-      // hard. Without this the only sign anything happened would be the
-      // thermometer, which is not what setting looks like.
-      { type: 'precipitate', substanceId: 'gypsum' },
+      // The water is absorbed rather than left behind: the paste hardens right
+      // through into a single mass. See `sets` for why this is not the same
+      // claim as a precipitate.
+      { type: 'sets', substanceId: 'gypsum' },
     ],
   },
 

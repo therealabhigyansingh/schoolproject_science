@@ -161,6 +161,15 @@ function scatter(n: number): number {
 /** How deep a pool of condensate stands once the reaction has finished, as a fraction of the vessel. */
 const CONDENSATE_FILL = 0.15;
 
+/**
+ * How much a setting mass swells, as a fraction of its own depth.
+ *
+ * Exaggerated: gypsum expands well under a percent, which at this size is a
+ * fraction of a pixel. The expansion is the reason plaster fills a mould
+ * cleanly rather than shrinking away from it, so it has to be visible.
+ */
+const SETTING_EXPANSION = 0.05;
+
 /** Moles of a molten product that fill the bottom of the vessel. */
 const MOLTEN_FULL_MOL = 1.6;
 
@@ -742,6 +751,11 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     return labToHex(mixLab(hexToLab(indicator.beforeHex), hexToLab(indicator.afterHex), t));
   }
 
+  /** True where this reaction hardens into a single mass rather than settling out. */
+  private get setsSolid(): boolean {
+    return (this.reaction.effects ?? []).some((effect) => effect.type === 'sets');
+  }
+
   /** The indicator this reaction is watched through, if any. */
   get indicatorName(): string | null {
     const indicator = (this.reaction.effects ?? []).find((effect) => effect.type === 'indicator');
@@ -1129,6 +1143,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     }
     if (effects.some((e) => e.type === 'flame')) return reacting ? 'Burning' : 'Burnt out';
     if (effects.some((e) => e.type === 'indicator')) return reacting ? 'Indicator changing' : 'Neutral — indicator has changed';
+    if (effects.some((e) => e.type === 'sets')) return reacting ? 'Setting hard' : 'Set solid';
     if (effects.some((e) => e.type === 'precipitate')) return reacting ? 'Precipitate forming' : 'Precipitate settled';
     if (effects.some((e) => e.type === 'gasEvolved')) return reacting ? 'Gas evolving' : 'Gas evolved';
     if (effects.some((e) => e.type === 'colourChange')) return reacting ? 'Colour changing' : 'Colour change complete';
@@ -1508,7 +1523,9 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
         // This is also what makes the precipitate visible at all: the haze
         // is drawn in the precipitate's own colour, so a white solid used to
         // sit under a white fog on a near-colourless liquid.
-          opacity: appearance.turbidity * 0.55 * (1 - this.settledFraction()),
+          // Nothing is in suspension in a mixture that sets — the solid *is*
+          // the block. Leaving the haze on would hang a fog over the top of it.
+          opacity: this.setsSolid ? 0 : appearance.turbidity * 0.55 * (1 - this.settledFraction()),
         },
       );
     }
@@ -1709,6 +1726,46 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
 
 
   /**
+   * The mixture setting: hardening through into a single solid mass.
+   *
+   * Drawn as one block filling the vessel to the level of the paste, going from
+   * transparent to opaque as it stiffens — not as grains settling out. Nothing
+   * settles when plaster of Paris sets; the water is taken up into the crystal
+   * structure and the whole paste goes hard at once, which is why it takes the
+   * shape of whatever it was poured into.
+   *
+   * The top rises a little, because interlocking crystals need slightly more
+   * room than the paste did. That expansion is what makes plaster fill a mould
+   * cleanly instead of shrinking away from it. It is real but small — well
+   * under a percent — so it is drawn several times life size, like every other
+   * exaggeration here, by a constant that says so.
+   */
+  private settingMass(): SceneNode[] {
+    const effect = (this.reaction.effects ?? []).find((e) => e.type === 'sets');
+    if (!effect || effect.type !== 'sets' || !this.mixed) return [];
+    const set = this.progress;
+    if (set <= 0.005) return [];
+
+    const kind = this.config.vesselKind;
+    const substance = SUBSTANCES[effect.substanceId];
+    const grown = this.liquidFraction() * (1 + SETTING_EXPANSION * set);
+
+    return [
+      {
+        type: 'path',
+        id: 'set-mass',
+        d: liquidFillPath(kind, Math.min(1, grown)),
+        fill: labToHex(substance?.labColor ?? { l: 93, a: 0, b: 2 }),
+        opacity: set,
+        label:
+          set >= 0.999
+            ? `Set solid — a single block of ${substance?.name.toLowerCase() ?? 'the product'}. The water has not been left behind; it is part of the crystals now, which is why there is none on top.`
+            : `Setting: the paste is stiffening right through into ${substance?.name.toLowerCase() ?? 'the product'}, and swelling very slightly as the crystals interlock.`,
+      },
+    ];
+  }
+
+  /**
    * A pool of molten product collecting in the bottom of the vessel.
    *
    * Glowing rather than merely coloured, and the glow fades as the mixture
@@ -1879,6 +1936,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
               // Behind the heap, because it gathers underneath it.
               ...this.condensatePool(),
               ...this.contents(),
+              ...this.settingMass(),
               ...this.moltenPool(),
               ...this.undissolvedReagents(),
               // Over the contents, because it is the space above them.

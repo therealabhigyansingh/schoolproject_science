@@ -56,6 +56,20 @@ export type ReactionEffect =
    */
   | { readonly type: 'molten'; readonly substanceId: string }
   /**
+   * The whole mixture **sets**: it stiffens through and hardens into one solid
+   * mass of the named product.
+   *
+   * Emphatically not `precipitate`, which is the wrong picture for it. A
+   * precipitate is a solid coming out of a solution and falling through it, so
+   * it settles and leaves clear liquid above. Nothing settles when plaster of
+   * Paris sets — the water is taken up into the crystal structure, the
+   * interlocking crystals expand slightly, and the paste goes from wet to
+   * rock-hard all the way through with no liquid left on top. Drawing that as
+   * grains raining to the bottom of a beaker says the opposite of what the
+   * substance is used for.
+   */
+  | { readonly type: 'sets'; readonly substanceId: string }
+  /**
    * Something you smell rather than see. Several NCERT decompositions are
    * identified by odour — the burning-sulphur smell of the gases from ferrous
    * sulphate is how you know which they are — and a simulation that cannot

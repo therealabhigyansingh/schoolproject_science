@@ -431,6 +431,8 @@ export const CHEMISTRY_ENTRIES: Record<string, SimRegistryEntry> = {
         'CaSO₄·½H₂O + 1½H₂O → CaSO₄·2H₂O — plaster of Paris taking on water to become gypsum.',
         'Plaster of Paris is made in the first place by heating gypsum to about 100 °C, driving most of the water back off.',
         'Setting is exothermic, which is why a plaster cast feels warm as it hardens.',
+        'Nothing settles out and no water is left on top: it is all taken up into the crystals, and the paste goes hard right through into one solid mass.',
+        'The interlocking crystals need slightly more room than the paste did, so it expands a little as it sets — which is why plaster fills a mould sharply instead of shrinking away from it.',
         'It must be stored in a moisture-proof container or it sets in the bag.',
         'The half water in the formula is real: two formula units of plaster of Paris share one molecule of water between them.',
       ],
