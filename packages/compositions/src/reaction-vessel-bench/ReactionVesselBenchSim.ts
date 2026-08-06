@@ -474,13 +474,18 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
   /**
    * How big the heap is drawn, against how big it was to begin with.
    *
-   * So a powder that gets used up visibly goes: quicklime is consumed and its
-   * product dissolves, leaving nothing behind, while heating ferrous sulphate
-   * leaves a smaller heap of oxide because most of the mass went off as gas.
+   * Two things shrink it. It is consumed — heating ferrous sulphate leaves a
+   * smaller heap of oxide behind, because most of the mass went off as gas.
+   * And it is *wetted*: a heap is dry solid, and powder with water poured over
+   * it is no longer a heap but part of the mixture, so it disperses as the
+   * level rises. What the plaster becomes is then shown the way anything
+   * suspended in a liquid is — as cloudiness and settling grains — rather than
+   * as a mound of dry powder sitting under water.
    */
   private heapFraction(): number {
-    if (!this.mixed || this.initialSolidMol <= 0) return 1;
-    return Math.max(0, Math.min(1, this.solidMol() / this.initialSolidMol));
+    const wetted = Math.min(1, this.liquidFraction() / FILL_FRACTION);
+    if (!this.mixed || this.initialSolidMol <= 0) return 1 - wetted;
+    return Math.max(0, Math.min(1, this.solidMol() / this.initialSolidMol)) * (1 - wetted);
   }
 
   /** True when the sample is held in tongs over a burner rather than in a vessel. */

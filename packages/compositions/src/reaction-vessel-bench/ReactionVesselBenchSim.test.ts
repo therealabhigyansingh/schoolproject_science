@@ -1120,6 +1120,40 @@ describe('ReactionVesselBenchSim — pouring a reagent in', () => {
     expect(sim.probes.getLatest<string>('limitingReagent')).toBe('calciumOxide');
   });
 
+  it('takes the heap up into the mixture as the water covers it', () => {
+    // A heap is dry solid. Powder with water poured over it is not a heap any
+    // more — it is part of the mixture, and what it turns into shows the way
+    // anything suspended in a liquid does: as cloudiness and settling grains.
+    const sim = slakingFromPowder();
+    sim.step(DT);
+    expect(nodeIds(sim)).toContain('vessel-solid');
+
+    sim.mix();
+    run(sim, 0.6); // the water has landed but not filled
+    expect(nodeIds(sim)).toContain('vessel-solid');
+    expect(nodeIds(sim)).toContain('vessel-liquid');
+
+    run(sim, 2);
+    expect(nodeIds(sim)).not.toContain('vessel-solid');
+  });
+
+  it('keeps the heap where there is no water, because there it is the residue', () => {
+    // Heating ferrous sulphate is the opposite case: nothing is poured in, and
+    // the brown solid left in the tube is the whole result.
+    const sim = new ReactionVesselBenchSim({
+      id: 'test-residue',
+      title: 'Heating crystals',
+      reactionId: 'ferrousSulfateDecomposition',
+      vesselKind: 'test-tube',
+      contents: 'solid',
+      reactionDurationS: 2,
+      reagents: [{ substanceId: 'ferrousSulfateCrystals', label: 'Crystals', min: 0.2, max: 2, default: 1 }],
+    } as ReactionVesselBenchConfig);
+    sim.mix();
+    run(sim, 4);
+    expect(nodeIds(sim)).toContain('vessel-solid');
+  });
+
   it('leaves a reaction with nothing to pour completely alone', () => {
     const sim = new ReactionVesselBenchSim({
       id: 'test-no-pour',
