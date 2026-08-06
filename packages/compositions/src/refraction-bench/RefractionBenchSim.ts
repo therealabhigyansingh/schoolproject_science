@@ -162,22 +162,6 @@ const RECOMBINATION_PIVOT = vec2(150, 118);
  */
 const RECOMBINATION_GAP = 116;
 
-/**
- * How far through the second prism the colours are drawn closing into one beam,
- * as a fraction of the chord they travel inside the glass.
- *
- * Inside it, near the far end — because that is where recombination actually
- * happens. The second prism bends every colour back by as much as the first
- * bent it apart, and the bending is done at the entry face, so the colours are
- * already converging as they cross the glass and are back on top of one another
- * before they reach the exit face. What leaves the prism is white, and drawing
- * the colours running on past the glass to meet in mid-air outside it says the
- * opposite: that the prism sent a spectrum out and the air finished the job.
- *
- * Short of 1 so the white beam has a little glass to cross, which is what makes
- * it read as leaving the prism white rather than turning white at the surface.
- */
-const RECOMBINATION_MERGE_FRACTION = 0.72;
 
 /** Refractive index of the glass averaged over the spectrum — what it does to white light overall. */
 function meanSpectrumIndex(cauchy: { readonly a: number; readonly b: number }): number {
@@ -872,35 +856,28 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
    * Newton saw and what the textbook figure draws as a convergence.
    *
    * Where that convergence is drawn is the whole claim of the figure, so it is
-   * drawn where it happens: **inside the second prism, before the exit face.**
-   * All of the bending is done as the light enters the glass, and the second
-   * prism bends each colour back by as much as the first one bent it apart, so
-   * the colours close on each other over the chord they travel through the
-   * glass and are back together by the time they reach the far side. Only white
-   * light leaves the prism. Running the colours out into the air beyond it and
-   * meeting them there would say a spectrum came out of the prism and turned
-   * white on its own in mid-air.
+   * drawn where it happens: **on the exit face of the second prism**. All of
+   * the bending is done as the light enters the glass, and the second prism
+   * bends each colour back by as much as the first one bent it apart, so the
+   * colours close on each other over the chord they travel through the glass
+   * and arrive at the far face together. White light is what leaves the prism.
+   * Running the colours on past the glass and meeting them in the air beyond it
+   * would say a spectrum came out and turned white on its own in mid-air.
+   *
+   * The exit points really are within a unit of one another — merging them is
+   * drawing a superposition, not hiding a spread, and `deviation` reads ~0° for
+   * each colour separately.
    */
-  private mergePoint(traces: readonly { trace: TracedRay }[]): { merge: Vec2; exit: Vec2; heading: Vec2 } | null {
-    const legs = traces
-      .map(({ trace }) => ({
-        // The chord across the second prism: in at one face, out at the other.
-        entry: trace.points[trace.points.length - 3],
-        exit: trace.points[trace.points.length - 2],
-        direction: trace.exitDirection,
-      }))
-      .filter((e): e is { entry: Vec2; exit: Vec2; direction: Vec2 } => e.entry !== undefined && e.exit !== undefined && e.direction !== null);
-    if (legs.length === 0) return null;
+  private mergePoint(traces: readonly { trace: TracedRay }[]): { point: Vec2; heading: Vec2 } | null {
+    const exits = traces
+      .map(({ trace }) => ({ point: trace.points[trace.points.length - 2], direction: trace.exitDirection }))
+      .filter((e): e is { point: Vec2; direction: Vec2 } => e.point !== undefined && e.direction !== null);
+    if (exits.length === 0) return null;
 
-    const mean = (pick: (e: { entry: Vec2; exit: Vec2; direction: Vec2 }) => number) => legs.reduce((sum, e) => sum + pick(e), 0) / legs.length;
-    const entry = vec2(mean((e) => e.entry.x), mean((e) => e.entry.y));
-    const exit = vec2(mean((e) => e.exit.x), mean((e) => e.exit.y));
-    const heading = normalize(vec2(mean((e) => e.direction.x), mean((e) => e.direction.y)));
-
+    const mean = (pick: (e: { point: Vec2; direction: Vec2 }) => number) => exits.reduce((sum, e) => sum + pick(e), 0) / exits.length;
     return {
-      merge: vec2(entry.x + (exit.x - entry.x) * RECOMBINATION_MERGE_FRACTION, entry.y + (exit.y - entry.y) * RECOMBINATION_MERGE_FRACTION),
-      exit,
-      heading,
+      point: vec2(mean((e) => e.point.x), mean((e) => e.point.y)),
+      heading: normalize(vec2(mean((e) => e.direction.x), mean((e) => e.direction.y))),
     };
   }
 
@@ -930,19 +907,16 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
       // not hiding a spread: `deviation` reads ~0° for each colour separately.
       const merged = this.mergePoint(traces);
       if (merged) {
-        const { merge, exit, heading } = merged;
-        // Three points, because the beam is white for the last of its way
-        // through the glass and then bends as it leaves: from where the colours
-        // met, on to the exit face, and out along the emergent direction. The
-        // kink at the face is the refraction, and drawing the white beam
-        // starting inside the prism is the claim that white is what comes out
-        // of it.
-        const away = vec2(exit.x + heading.x * RAY_LENGTH, exit.y + heading.y * RAY_LENGTH);
-        nodes.push(...whiteBeam('emergent', [merge, exit, away]), {
+        const { point: start, heading } = merged;
+        // Beginning at the face of the prism, because that is the edge the
+        // white light comes out of. Starting it short of the glass would leave
+        // white light inside a prism that is still doing the recombining.
+        const away = vec2(start.x + heading.x * RAY_LENGTH, start.y + heading.y * RAY_LENGTH);
+        nodes.push(...whiteBeam('emergent', [start, away]), {
           type: 'text',
           id: 'emergent-label',
-          x: Math.min(exit.x + 92, REFRACTION_STAGE.viewBoxWidth - 8),
-          y: exit.y + heading.y * 92 - 12,
+          x: Math.min(start.x + 92, REFRACTION_STAGE.viewBoxWidth - 8),
+          y: start.y + heading.y * 92 - 12,
           text: 'white light again',
           fontSize: 11,
           fill: 'var(--text-secondary)',
@@ -971,11 +945,11 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
       // never escaped the glass has no tail to trim.
       const to = trimTail && trace.exitDirection ? Math.max(from + 2, trace.points.length - 2) : trace.points.length;
       const points = trace.points.slice(from, to).map((p) => [p.x, p.y] as const);
-      // Then on to the point inside the glass where they all meet, so the fan
-      // is seen closing rather than simply stopping. They really do converge —
-      // the spread is tens of units entering the second prism and under one
-      // leaving it — but ending them a pixel apart hides that.
-      if (merge) points.push([merge.merge.x, merge.merge.y] as const);
+      // Then on to the common point on the exit face where they all meet, so
+      // the fan is seen closing rather than simply stopping. They really do
+      // converge — the spread is tens of units entering the second prism and
+      // under one leaving it — but ending them a pixel apart hides that.
+      if (merge) points.push([merge.point.x, merge.point.y] as const);
       return {
         type: 'polyline',
         id: `ray-${index}`,

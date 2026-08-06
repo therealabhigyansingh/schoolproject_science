@@ -246,18 +246,30 @@ describe('RefractionBenchSim — dispersion (P-20, P-21)', () => {
   });
 });
 
-/** Whether a point lies within a triangle, by the sign of its three edge cross products. */
-function inTriangle(p: readonly [number, number], tri: readonly (readonly [number, number])[]): boolean {
-  let positive = false;
-  let negative = false;
+/** The second prism of the recombination scene, as its three drawn corners. */
+function second(sim: RefractionBenchSim): readonly (readonly [number, number])[] {
+  const body = sim.getScene(0).find((n) => n.id === 'refraction-body') as { children: readonly { id: string; points?: readonly (readonly [number, number])[] }[] };
+  return body.children.find((c) => c.id === 'body-outline-2')?.points as readonly (readonly [number, number])[];
+}
+
+/**
+ * How far a point is from the nearest face of a triangle — zero on the outline
+ * itself, whichever side of it the point falls.
+ *
+ * Distance to the outline rather than a point-in-triangle test, because "on the
+ * exit face" is the claim being made and a face is a boundary: an inside/outside
+ * answer would pass a point buried in the middle of the glass.
+ */
+function distanceToOutline(p: readonly [number, number], tri: readonly (readonly [number, number])[]): number {
+  let best = Infinity;
   for (let i = 0; i < 3; i++) {
     const a = tri[i] as readonly [number, number];
     const b = tri[(i + 1) % 3] as readonly [number, number];
-    const cross = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
-    if (cross > 1e-9) positive = true;
-    if (cross < -1e-9) negative = true;
+    const [ex, ey] = [b[0] - a[0], b[1] - a[1]];
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / (ex * ex + ey * ey)));
+    best = Math.min(best, Math.hypot(p[0] - (a[0] + ex * t), p[1] - (a[1] + ey * t)));
   }
-  return !(positive && negative);
+  return best;
 }
 
 describe('RefractionBenchSim — recombination (P-21)', () => {
@@ -334,12 +346,12 @@ describe('RefractionBenchSim — recombination (P-21)', () => {
     expect((beam[0] as readonly [number, number])[1]).toBeCloseTo(first[1], 6);
   });
 
-  it('brings the colours together inside the second prism, not in the air past it', () => {
+  it('brings the colours together at the second prism, not in the air past it', () => {
     // The prism is what recombines them. All the bending happens as the light
     // enters the glass, so the colours close on each other while they cross it
-    // and are back on top of one another before the far face — which is why
-    // white light is what leaves the prism. Meeting them beyond it would say a
-    // spectrum came out and turned white in mid-air on its own.
+    // and arrive at the far face together — which is why white light is what
+    // leaves the prism. Meeting them out beyond it would say a spectrum came
+    // out and turned white in mid-air on its own.
     const sim = make('recombination');
     for (const apex of [20, 32, 44]) {
       for (const incidence of [20, 35, 55]) {
@@ -347,31 +359,25 @@ describe('RefractionBenchSim — recombination (P-21)', () => {
         sim.params.set('incidence', incidence);
         sim.step(DT);
 
-        const second = (sim.getScene(0).find((n) => n.id === 'refraction-body') as { children: readonly { id: string; points?: readonly (readonly [number, number])[] }[] }).children.find(
-          (c) => c.id === 'body-outline-2',
-        )?.points as readonly (readonly [number, number])[];
         const meet = rayPolylines(sim)[0]?.points.at(-1) as readonly [number, number];
-        expect(inTriangle(meet, second), `apex ${apex}, i ${incidence}`).toBe(true);
+        expect(distanceToOutline(meet, second(sim)), `apex ${apex}, i ${incidence}`).toBeLessThan(0.5);
       }
     }
   });
 
-  it('takes the white beam out through the glass rather than starting it at the surface', () => {
-    // Three points: where the colours met inside the prism, the exit face, and
-    // away. The kink at the middle one is the refraction on the way out.
+  it('starts the white beam at the edge of the prism it comes out of', () => {
+    // Not short of it — white light inside a prism that is still recombining
+    // the colours would be drawing the answer before the working — and not past
+    // it either, which would leave a gap where the light is neither.
     const sim = make('recombination');
     sim.step(DT);
     const white = sim.getScene(0).find((n) => n.id === 'refraction-white') as {
       children: readonly { id: string; points?: readonly (readonly [number, number])[] }[];
     };
     const beam = white.children.find((c) => c.id === 'white-emergent-core')?.points as readonly (readonly [number, number])[];
-    expect(beam).toHaveLength(3);
-
-    const second = (sim.getScene(0).find((n) => n.id === 'refraction-body') as { children: readonly { id: string; points?: readonly (readonly [number, number])[] }[] }).children.find(
-      (c) => c.id === 'body-outline-2',
-    )?.points as readonly (readonly [number, number])[];
-    expect(inTriangle(beam[0] as readonly [number, number], second)).toBe(true);
-    expect(inTriangle(beam[2] as readonly [number, number], second)).toBe(false);
+    expect(distanceToOutline(beam[0] as readonly [number, number], second(sim))).toBeLessThan(0.5);
+    // And runs away from the glass, not back into it.
+    expect(distanceToOutline(beam[1] as readonly [number, number], second(sim))).toBeGreaterThan(100);
   });
 });
 
