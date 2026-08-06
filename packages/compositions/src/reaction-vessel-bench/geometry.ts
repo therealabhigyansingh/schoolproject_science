@@ -63,3 +63,34 @@ export function vesselCentreX(kind: VesselKind): number {
   const g = vesselGeometry(kind);
   return (g.left + g.right) / 2;
 }
+
+/** Top of the vessel's mouth — where gas from a dry solid escapes to. */
+export function vesselMouthY(kind: VesselKind): number {
+  return vesselGeometry(kind).top;
+}
+
+/** How tall a heap of solid stands in the vessel, at full charge. */
+const HEAP_HEIGHT = 44;
+
+/**
+ * A heap of dry solid resting in the bottom of the vessel, as a mounded shape
+ * rather than a flat layer.
+ *
+ * Several NCERT activities heat a solid with no liquid present at all —
+ * ferrous sulphate crystals, lead nitrate, blue vitriol — and drawing those as
+ * a liquid fill would say the wrong thing about what is in the tube.
+ */
+export function solidHeapPath(kind: VesselKind, fraction: number): string {
+  const g = vesselGeometry(kind);
+  const left = g.left + g.wallInset;
+  const right = g.right - g.wallInset;
+  const base = floorY(kind) + 4;
+  const height = HEAP_HEIGHT * Math.max(0, Math.min(1, fraction));
+  const centre = (left + right) / 2;
+  return `M ${left} ${base} Q ${centre} ${base - height * 2} ${right} ${base} Z`;
+}
+
+/** Top of that heap, for anchoring labels and spawning bubbles. */
+export function solidHeapTopY(kind: VesselKind, fraction: number): number {
+  return floorY(kind) + 4 - HEAP_HEIGHT * Math.max(0, Math.min(1, fraction));
+}

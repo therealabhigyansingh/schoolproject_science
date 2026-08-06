@@ -19,14 +19,32 @@ export interface ReagentConfig {
 
 export type VesselKind = 'beaker' | 'test-tube';
 
+/**
+ * What the vessel holds before anything reacts.
+ *
+ * `solid` is for the activities that heat a dry powder or crystal — ferrous
+ * sulphate, lead nitrate, blue vitriol — where drawing a liquid fill would
+ * misdescribe the contents of the tube, and where the gas given off escapes
+ * from the mouth rather than bubbling up through a column of liquid.
+ */
+export type VesselContents = 'solution' | 'solid';
+
 export interface ReactionVesselBenchConfig {
   readonly id: string;
   readonly title: string;
   /** Key into `REACTIONS` (`@sci/engine-chemistry`). */
   readonly reactionId: string;
   readonly vesselKind: VesselKind;
+  /** Defaults to `solution`. */
+  readonly contents?: VesselContents;
   /** One entry per reagent slider, in any order — matched to reactants by `substanceId`. */
   readonly reagents: readonly ReagentConfig[];
+  /**
+   * Label for the action button. Defaults to naming whatever the reaction
+   * `requires` — "Light the burner", "Move it into the sunlight" — because a
+   * reaction that will not go without heat should say so on the control that
+   * starts it, rather than offering an unexplained "Mix".
+   */
   readonly actionLabel?: string;
   /**
    * How long the reaction takes to run to completion once mixed, in seconds.

@@ -44,11 +44,12 @@ export function ReactionVesselBenchView({ config }: ReactionVesselBenchViewProps
         </div>
         <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
           <Button variant="primary" onClick={() => sim.mix()}>
-            {config.actionLabel ?? 'Mix reagents'}
+            {sim.actionLabel}
           </Button>
           <PlaybackControls controls={controls} />
         </div>
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>{sim.describeState()}</p>
+        {sim.conditionNote ? <p style={{ fontSize: 13, color: 'var(--text-tertiary)', margin: 0 }}>{sim.conditionNote}</p> : null}
       </Panel>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>

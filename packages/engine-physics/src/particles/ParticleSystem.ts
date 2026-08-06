@@ -38,6 +38,7 @@ export class ParticleSystem {
       opacity: config.opacity ?? 1,
       baseOpacity: config.opacity ?? 1,
       shape: config.shape ?? 'circle',
+      tag: config.tag ?? '',
       alive: true,
     };
     this.particles.push(particle);

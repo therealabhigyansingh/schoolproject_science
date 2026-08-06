@@ -92,6 +92,38 @@ export function settleFloor(floorY: number, contactDamping = 0.85): Behaviour {
   };
 }
 
+/**
+ * Restricts a behaviour to the particles a predicate selects.
+ *
+ * Every behaviour otherwise applies to every particle, which is right until
+ * one vessel holds two kinds that must move opposite ways: a precipitate
+ * settling to the bottom while gas bubbles rise through it. Without this,
+ * `gravity` pulls the bubbles down as hard as the grains, and a fizzing
+ * reaction produces bubbles that climb a few units and sink again.
+ *
+ * Filtering keeps that a composition — `onlyWhere(isBubble, gravity(-260))`
+ * beside `onlyWhere(isGrain, gravity(90))` — rather than a second particle
+ * system or a per-kind branch inside the stepping loop.
+ */
+export function onlyWhere(predicate: (particle: Particle) => boolean, behaviour: Behaviour): Behaviour {
+  return {
+    name: `${behaviour.name}(filtered)`,
+    apply(p, dt, rng) {
+      if (predicate(p)) behaviour.apply(p, dt, rng);
+    },
+  };
+}
+
+/** Selects particles spawned with a given `tag`. */
+export function tagged(tag: string): (particle: Particle) => boolean {
+  return (particle) => particle.tag === tag;
+}
+
+/** Selects particles *not* spawned with a given `tag`. */
+export function notTagged(tag: string): (particle: Particle) => boolean {
+  return (particle) => particle.tag !== tag;
+}
+
 /** Integrates position from the (already behaviour-modified) velocity. Always run this LAST in a behaviour list. */
 export const integrate: Behaviour = {
   name: 'integrate',

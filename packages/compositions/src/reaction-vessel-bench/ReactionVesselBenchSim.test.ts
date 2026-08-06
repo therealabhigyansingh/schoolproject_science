@@ -478,3 +478,204 @@ describe('ReactionVesselBenchSim — soluble salt forming (dissolvingProduct)', 
     expect(particles(b)).toEqual(particles(a));
   });
 });
+
+describe('ReactionVesselBenchSim: a reaction that will not go without heat', () => {
+  const config: ReactionVesselBenchConfig = {
+    id: 'test-decomposition',
+    title: 'Heating ferrous sulphate',
+    reactionId: 'ferrousSulfateDecomposition',
+    vesselKind: 'test-tube',
+    contents: 'solid',
+    reactionDurationS: 2,
+    reagents: [{ substanceId: 'ferrousSulfateCrystals', label: 'Crystals', min: 0.2, max: 2, default: 1 }],
+  };
+
+  const nodeIds = (sim: ReactionVesselBenchSim, groupId: string): string[] => {
+    const group = sim.getScene(0).find((n) => n.id === groupId) as { children: readonly { id: string }[] } | undefined;
+    return group?.children.map((c) => c.id) ?? [];
+  };
+
+  it('names the condition on the button rather than offering an unexplained "Mix"', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    expect(sim.actionLabel).toBe('Light the burner');
+    expect(sim.requiredCondition).toBe('heat');
+  });
+
+  it('says what it is waiting for before anything happens', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    run(sim, 1);
+    expect(sim.describeState()).toContain('needs heat');
+    expect(sim.conditionNote).toContain('nothing happens without it');
+    expect(sim.probes.getLatest<number>('reactionProgress')).toBe(0);
+  });
+
+  it('draws the burner unlit until it is lit, which is the causal step', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    run(sim, 0.5);
+    expect(nodeIds(sim, 'apparatus')).toContain('burner-base');
+    expect(nodeIds(sim, 'apparatus')).not.toContain('burner-flame-inner');
+
+    sim.mix();
+    run(sim, 0.5);
+    expect(nodeIds(sim, 'apparatus')).toContain('burner-flame-inner');
+  });
+
+  it('holds a heap of dry solid rather than a column of liquid', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    run(sim, 0.5);
+    const ids = nodeIds(sim, 'vessel');
+    expect(ids).toContain('vessel-solid');
+    expect(ids).not.toContain('vessel-liquid');
+  });
+
+  it('sweeps the heap from the crystals\u2019 green to the oxide\u2019s brown', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    const heapColour = () => {
+      const vessel = sim.getScene(0).find((n) => n.id === 'vessel') as { children: readonly { id: string; fill?: string }[] };
+      return hexToLab(vessel.children.find((c) => c.id === 'vessel-solid')?.fill ?? '#000000');
+    };
+    const before = heapColour();
+    sim.mix();
+    run(sim, 3);
+    const after = heapColour();
+    // Green to red-brown: a* runs from negative towards positive.
+    expect(before.a).toBeLessThan(0);
+    expect(after.a).toBeGreaterThan(before.a + 10);
+  });
+
+  it('lets its fumes climb higher than a liquid column would allow', () => {
+    // Gas off a dry solid is not bubbling through anything, so it keeps going
+    // up and out of the mouth. In a liquid-filled vessel it is stopped just
+    // above the surface. Same reaction both ways, so the only difference is
+    // what the vessel is holding.
+    const highestGas = (contents: 'solid' | 'solution') => {
+      const sim = new ReactionVesselBenchSim({
+        id: `test-fumes-${contents}`,
+        title: 'Fumes',
+        reactionId: 'carbonateAcidCarbonDioxide',
+        vesselKind: 'test-tube',
+        contents,
+        reactionDurationS: 3,
+        reagents: [
+          { substanceId: 'sodiumCarbonate', label: 'Carbonate', min: 0.2, max: 2, default: 1 },
+          { substanceId: 'hydrochloricAcid', label: 'Acid', min: 0.2, max: 2, default: 2 },
+        ],
+      });
+      sim.mix();
+      run(sim, 2.5);
+      const layer = sim.getScene(0).find((n) => n.id === 'reaction-particles') as { particles: readonly { y: number }[] };
+      expect(layer.particles.length).toBeGreaterThan(0);
+      return Math.min(...layer.particles.map((p) => p.y));
+    };
+    expect(highestGas('solid')).toBeLessThan(highestGas('solution') - 30);
+  });
+
+  it('reports the odour, which is how this decomposition is actually identified', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    sim.mix();
+    run(sim, 1);
+    expect(sim.odourNote).toContain('sulphur');
+    expect(sim.conditionNote).toContain('sulphur');
+  });
+});
+
+describe('ReactionVesselBenchSim: a reaction that burns', () => {
+  const config: ReactionVesselBenchConfig = {
+    id: 'test-burning',
+    title: 'Burning magnesium',
+    reactionId: 'magnesiumBurning',
+    vesselKind: 'beaker',
+    contents: 'solid',
+    reactionDurationS: 2,
+    reagents: [
+      { substanceId: 'magnesium', label: 'Magnesium', min: 0.2, max: 2, default: 1 },
+      { substanceId: 'oxygen', label: 'Oxygen', min: 0.2, max: 2, default: 1.2 },
+    ],
+  };
+
+  const flameIds = (sim: ReactionVesselBenchSim): string[] => {
+    const group = sim.getScene(0).find((n) => n.id === 'reaction-flame') as { children: readonly { id: string }[] };
+    return group.children.map((c) => c.id);
+  };
+
+  it('burns only while it is reacting', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    run(sim, 0.5);
+    expect(flameIds(sim)).toHaveLength(0);
+
+    sim.mix();
+    run(sim, 1);
+    expect(flameIds(sim)).toContain('reaction-flame-core');
+
+    run(sim, 3);
+    expect(flameIds(sim)).toHaveLength(0);
+  });
+
+  it('catches, peaks and dies down rather than switching on and off', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    sim.mix();
+    const radii: number[] = [];
+    for (let i = 0; i < 120; i++) {
+      sim.step(DT);
+      const group = sim.getScene(0).find((n) => n.id === 'reaction-flame') as { children: readonly { id: string; r?: number }[] };
+      const core = group.children.find((c) => c.id === 'reaction-flame-core');
+      if (core) radii.push(core.r as number);
+    }
+    expect(radii.length).toBeGreaterThan(30);
+    const peak = Math.max(...radii);
+    expect(radii[0] as number).toBeLessThan(peak);
+    expect(radii[radii.length - 1] as number).toBeLessThan(peak);
+  });
+
+  it('gets hot, in proportion to how much actually reacted', () => {
+    // 1 mol of magnesium against 2Mg + O₂ is half a mole of reaction, so it
+    // releases half the declared 40 °C. Doubling the magnesium doubles it.
+    const heat = (magnesium: number) => {
+      const sim = new ReactionVesselBenchSim(config);
+      sim.params.set('magnesium', magnesium);
+      sim.mix();
+      run(sim, 3);
+      return (sim.probes.getLatest<number>('temperature') as number) - 25;
+    };
+    expect(heat(1)).toBeCloseTo(20, 1);
+    expect(heat(2)).toBeCloseTo(40, 1);
+  });
+});
+
+describe('ReactionVesselBenchSim: bubbles rise', () => {
+  const config: ReactionVesselBenchConfig = {
+    id: 'test-fizzing',
+    title: 'Carbonate and acid',
+    reactionId: 'carbonateAcidCarbonDioxide',
+    vesselKind: 'test-tube',
+    reactionDurationS: 2,
+    reagents: [
+      { substanceId: 'sodiumCarbonate', label: 'Carbonate', min: 0.2, max: 2, default: 1 },
+      { substanceId: 'hydrochloricAcid', label: 'Acid', min: 0.2, max: 2, default: 2 },
+    ],
+  };
+
+  it('carries gas upwards while precipitate falls, in the same vessel', () => {
+    // One gravity applied to every particle made bubbles climb a few units
+    // and sink again, which is not what fizzing looks like.
+    const sim = new ReactionVesselBenchSim(config);
+    sim.mix();
+    run(sim, 0.2);
+    const layer = () => (sim.getScene(0).find((n) => n.id === 'reaction-particles') as { particles: readonly { x: number; y: number }[] }).particles;
+    const start = layer().map((p) => p.y);
+    expect(start.length).toBeGreaterThan(0);
+
+    run(sim, 0.5);
+    const later = layer();
+    expect(later.length).toBeGreaterThan(0);
+    // The highest bubble is well above where any of them started.
+    expect(Math.min(...later.map((p) => p.y))).toBeLessThan(Math.min(...start) - 20);
+  });
+
+  it('stops bubbling once the reaction has finished', () => {
+    const sim = new ReactionVesselBenchSim(config);
+    sim.mix();
+    run(sim, 6);
+    expect(particleCount(sim)).toBe(0);
+  });
+});

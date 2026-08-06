@@ -7,6 +7,17 @@ export interface VesselAppearance {
   /** Perceptual mix of every insoluble substance present — what the suspended
    *  cloud actually looks like. White when nothing has precipitated. */
   readonly precipitateColorHex: string;
+  /**
+   * Colour of the solid *bulk* in the vessel: every insoluble substance
+   * present, whether it was added or produced.
+   *
+   * Distinct from `precipitateColorHex`, which counts only what the reaction
+   * made, because that one answers "what colour is the cloud in this liquid"
+   * and this one answers "what colour is the powder in this dish". Heating
+   * green ferrous sulphate crystals to red-brown iron oxide is a change in the
+   * bulk, with no liquid and nothing suspended in anything.
+   */
+  readonly solidColorHex: string;
   /** 0 (clear) to 1 (opaque) — driven by suspended precipitate load. */
   readonly turbidity: number;
   readonly totalMol: number;
@@ -127,6 +138,7 @@ export class Vessel {
   appearance(): VesselAppearance {
     const dissolved: { lab: LabColor; weight: number }[] = [];
     const suspended: { lab: LabColor; weight: number }[] = [];
+    const solid: { lab: LabColor; weight: number }[] = [];
     let totalMol = 0;
     for (const [id, amount] of this.amounts) {
       const substance = SUBSTANCES[id];
@@ -136,6 +148,7 @@ export class Vessel {
         dissolved.push({ lab: substance.labColor, weight: amount });
         continue;
       }
+      solid.push({ lab: substance.labColor, weight: amount });
       // Only the reaction-produced share is suspended — see precipitateMol().
       const suspendedAmount = Math.min(amount, this.produced.get(id) ?? 0);
       if (suspendedAmount > 0) suspended.push({ lab: substance.labColor, weight: suspendedAmount });
@@ -143,10 +156,11 @@ export class Vessel {
 
     const fillColorHex = dissolved.length > 0 ? labToHex(mixLabWeighted(dissolved)) : '#eaf4ff';
     const precipitateColorHex = suspended.length > 0 ? labToHex(mixLabWeighted(suspended)) : '#ffffff';
+    const solidColorHex = solid.length > 0 ? labToHex(mixLabWeighted(solid)) : '#d8d8d4';
     const precipitate = this.precipitateMol();
     const turbidity = totalMol > 0 ? Math.min(1, precipitate / (totalMol * 0.5)) : 0;
 
-    return { fillColorHex, precipitateColorHex, turbidity, totalMol };
+    return { fillColorHex, precipitateColorHex, solidColorHex, turbidity, totalMol };
   }
 
   contents(): ReadonlyMap<string, number> {

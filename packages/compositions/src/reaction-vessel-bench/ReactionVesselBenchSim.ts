@@ -1,12 +1,47 @@
 import { type LabColor, ensureLightnessSeparation, hexToLab, labToHex, mixLab } from '@sci/core-math';
-import { ParticleSystem, brownianJitter, confineBox, drag, fadeOut, gravity, integrate, settleFloor } from '@sci/engine-physics';
+import {
+  ParticleSystem,
+  brownianJitter,
+  confineBox,
+  drag,
+  fadeOut,
+  gravity,
+  integrate,
+  notTagged,
+  onlyWhere,
+  settleFloor,
+  tagged,
+} from '@sci/engine-physics';
 import { type Reaction, REACTIONS, SUBSTANCES, Vessel } from '@sci/engine-chemistry';
 import { buildAnnotationScene } from '@sci/engine-annotate';
 import { type ParamSchema, type SceneNode, SimulationEngine, group } from '@sci/kernel';
 import type { ReactionVesselBenchConfig } from './config.js';
-import { floorY, innerBounds, liquidFillPath, liquidSurfaceY, vesselCentreX, vesselOutlinePath } from './geometry.js';
+import {
+  floorY,
+  innerBounds,
+  liquidFillPath,
+  liquidSurfaceY,
+  solidHeapPath,
+  solidHeapTopY,
+  vesselCentreX,
+  vesselMouthY,
+  vesselOutlinePath,
+} from './geometry.js';
 
 const FILL_FRACTION = 0.55;
+
+/**
+ * How the action button is worded, and how the apparatus is described, for
+ * each thing a reaction can require. Wording lives here rather than in each
+ * catalog entry so that two entries needing heat cannot describe it
+ * differently.
+ */
+const CONDITION_COPY: Record<string, { action: string; applied: string; waiting: string }> = {
+  heat: { action: 'Light the burner', applied: 'Heating', waiting: 'Nothing happens until it is heated' },
+  light: { action: 'Move it into the sunlight', applied: 'In sunlight', waiting: 'Nothing happens in the dark' },
+  electricity: { action: 'Switch on the current', applied: 'Current flowing', waiting: 'Nothing happens until the current is on' },
+  catalyst: { action: 'Add the catalyst', applied: 'Catalyst added', waiting: 'Nothing happens without the catalyst' },
+};
 
 /**
  * Default seconds for a mixed reaction to run to completion. Long enough to
@@ -18,6 +53,16 @@ const DEFAULT_REACTION_DURATION_S = 3;
 
 /** Bubbles emitted per second, per mol of total reaction extent. */
 const GAS_BUBBLES_PER_MOL_SECOND = 16;
+
+/** Particle tag for evolved gas, which rises where everything else falls. */
+const GAS = 'gas';
+
+/**
+ * Net upward acceleration on a bubble, in scene units per second squared.
+ * Comfortably more than the downward `gravity(90)` the grains get, because a
+ * bubble is buoyant rather than merely light.
+ */
+const BUOYANCY = 150;
 
 /**
  * Dissolving-product specks emitted per second, per mol of extent. Lower than
@@ -105,6 +150,29 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
   private dissolvingCarry = 0;
   /** Reagent amounts the pre-mix vessel was last built from. */
   private premixSignature = '';
+
+  /** True once the vessel holds no liquid, only a dry solid to be heated. */
+  private get isDry(): boolean {
+    return this.config.contents === 'solid';
+  }
+
+  /** What the reaction will not go without, if anything. */
+  get requiredCondition(): string | null {
+    return this.reaction.requires ?? null;
+  }
+
+  /** Wording for the button that starts this reaction. */
+  get actionLabel(): string {
+    if (this.config.actionLabel) return this.config.actionLabel;
+    const condition = this.requiredCondition;
+    return condition ? (CONDITION_COPY[condition]?.action ?? 'Start the reaction') : 'Mix reagents';
+  }
+
+  /** The odour the reaction is identified by, if it has one. */
+  get odourNote(): string | null {
+    const effect = (this.reaction.effects ?? []).find((e) => e.type === 'odour');
+    return effect && effect.type === 'odour' ? effect.note : null;
+  }
 
   constructor(config: ReactionVesselBenchConfig, seed: number | string = config.id) {
     super({ schema: buildSchema(config), seed });
@@ -325,24 +393,34 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     }
   }
 
-  /** Emits bubbles continuously while the reaction runs, then stops. */
+  /**
+   * Emits bubbles continuously while the reaction runs, then stops.
+   *
+   * From a dry solid these are not bubbles at all — there is no liquid for
+   * them to rise through. They leave the heap and drift up out of the mouth of
+   * the tube, which is both what happens and what the activity asks you to
+   * look at (the brown fumes, the smell).
+   */
   private emitGas(substanceId: string, dt: number): void {
     this.gasCarry += this.targetExtentMol * GAS_BUBBLES_PER_MOL_SECOND * dt;
     if (this.gasCarry < 1) return;
 
     const colour = labToHex(SUBSTANCES[substanceId]?.labColor ?? { l: 96, a: 0, b: 0 });
     const bounds = innerBounds(this.config.vesselKind);
-    const floor = floorY(this.config.vesselKind);
+    const from = this.isDry ? solidHeapTopY(this.config.vesselKind, 1) : floorY(this.config.vesselKind);
     while (this.gasCarry >= 1) {
       this.particles.spawn({
         x: this.rng.range(bounds.minX, bounds.maxX),
-        y: floor - this.rng.range(0, 20),
+        y: from - this.rng.range(0, 20),
         vx: this.rng.range(-4, 4),
         vy: -this.rng.range(20, 40),
         r: this.rng.range(1.5, 3),
         fill: colour,
         opacity: 0.75,
-        lifetime: this.rng.range(0.8, 1.6),
+        tag: GAS,
+        // Long enough to clear the mouth of the tube when there is no liquid
+        // holding them back.
+        lifetime: this.isDry ? this.rng.range(1.6, 2.6) : this.rng.range(0.8, 1.6),
       });
       this.gasCarry -= 1;
     }
@@ -379,14 +457,29 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     const surfaceY = liquidSurfaceY(this.config.vesselKind, FILL_FRACTION);
     const floor = floorY(this.config.vesselKind);
     this.particles.step(dt, [
-      gravity(90),
+      // Bubbles are lighter than what they are in, so they go up. Everything
+      // else — grains of precipitate, specks of dissolving salt — goes down.
+      // Applying one gravity to both made a fizzing reaction produce bubbles
+      // that climbed a few units and sank again.
+      onlyWhere(notTagged(GAS), gravity(90)),
+      onlyWhere(tagged(GAS), gravity(-BUOYANCY)),
       brownianJitter(4),
       drag(1.2),
-      settleFloor(floor, 3),
+      // A bubble that reaches the bottom has not settled there; it is on its
+      // way up.
+      onlyWhere(notTagged(GAS), settleFloor(floor, 3)),
       // Finite-lifetime particles (gas bubbles, dissolving specks) ramp out
       // instead of blinking away on the frame their age passes their lifetime.
       fadeOut(0.45),
-      confineBox({ minX: bounds.minX, maxX: bounds.maxX, minY: surfaceY - 40, maxY: floor }),
+      // Fumes off a dry solid leave the tube, so the ceiling is lifted clear
+      // of the stage and they fade out in the open air instead of piling up
+      // against an invisible lid.
+      confineBox({
+        minX: bounds.minX,
+        maxX: bounds.maxX,
+        minY: this.isDry ? -60 : surfaceY - 40,
+        maxY: floor,
+      }),
       integrate,
     ]);
   }
@@ -417,9 +510,25 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     this.syncPremixVessel();
   }
 
+  /** The standing note under the diagram: what this reaction needs, and what it smells of. */
+  get conditionNote(): string | null {
+    const parts: string[] = [];
+    const condition = this.requiredCondition;
+    if (condition) {
+      const wording = this.reaction.conditions?.[0] ?? condition;
+      parts.push(this.mixed ? `Condition supplied: ${wording}.` : `This reaction needs ${wording} — nothing happens without it.`);
+    }
+    if (this.odourNote && this.mixed) parts.push(`You would notice ${this.odourNote}.`);
+    return parts.length > 0 ? parts.join(' ') : null;
+  }
+
   override describeState(): string {
     const state = this.getState();
-    if (!state.mixed) return `${this.reaction.name} — reagents not yet mixed.`;
+    if (!state.mixed) {
+      const condition = this.requiredCondition;
+      if (condition) return `${this.reaction.name} — not started: this reaction needs ${this.reaction.conditions?.[0] ?? condition}.`;
+      return `${this.reaction.name} — reagents not yet mixed.`;
+    }
     const limiting = state.limitingReagentId ? (SUBSTANCES[state.limitingReagentId]?.name ?? state.limitingReagentId) : 'neither reagent';
     if (state.reacting) return `Reacting: ${this.reaction.name}, ${(state.reactionProgress * 100).toFixed(0)}% complete.`;
     return `Reaction complete: ${this.reaction.name}, limited by ${limiting}.`;
@@ -428,6 +537,8 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
   /** Caption for the on-diagram label, chosen from the reaction's declared effects. */
   private effectLabel(reacting: boolean): string {
     const effects = this.reaction.effects ?? [];
+    if (!this.mixed && this.requiredCondition) return CONDITION_COPY[this.requiredCondition]?.waiting ?? 'Waiting';
+    if (effects.some((e) => e.type === 'flame')) return reacting ? 'Burning' : 'Burnt out';
     if (effects.some((e) => e.type === 'indicator')) return reacting ? 'Indicator changing' : 'Neutral — indicator has changed';
     if (effects.some((e) => e.type === 'precipitate')) return reacting ? 'Precipitate forming' : 'Precipitate settled';
     if (effects.some((e) => e.type === 'gasEvolved')) return reacting ? 'Gas evolving' : 'Gas evolved';
@@ -436,53 +547,183 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     return reacting ? 'Reacting' : 'Reaction complete';
   }
 
-  getScene(_alpha: number): readonly SceneNode[] {
-    const appearance = this.vessel.appearance();
+  /**
+   * The burner or the sunlight the reaction needs, drawn unlit until it is
+   * supplied.
+   *
+   * Showing the apparatus *before* it is turned on is the point: a student
+   * sees the crystals sitting in a tube over an unlit burner, nothing
+   * happening, and then the flame appear and the colour go. Drawing it only
+   * once the reaction starts would lose the causal step.
+   */
+  private apparatus(): SceneNode[] {
+    const condition = this.requiredCondition;
+    if (!condition) return [];
     const kind = this.config.vesselKind;
-    const surfaceAnchor = { x: vesselCentreX(kind), y: liquidSurfaceY(kind, FILL_FRACTION) };
+    const centreX = vesselCentreX(kind);
+    const on = this.mixed;
+
+    if (condition === 'light') {
+      const rays: SceneNode[] = [0, 1, 2, 3].map((i) => ({
+        type: 'line',
+        id: `sun-ray-${i}`,
+        x1: 44 + i * 5,
+        y1: 44 + i * 5,
+        x2: centreX - 44 + i * 8,
+        y2: vesselMouthY(kind) + 26 + i * 10,
+        stroke: 'var(--sci-light-ray)',
+        strokeWidth: 2,
+        opacity: on ? 0.85 : 0.12,
+      }));
+      return [
+        { type: 'circle', id: 'sun-body', cx: 38, cy: 38, r: 18, fill: on ? 'var(--sci-light-ray)' : 'var(--border-default)' },
+        ...rays,
+      ];
+    }
+
+    if (condition === 'catalyst') {
+      return [
+        {
+          type: 'text',
+          id: 'catalyst-note',
+          x: centreX,
+          y: 300,
+          text: on ? (this.reaction.conditions?.[0] ?? 'catalyst added') : `needs ${this.reaction.conditions?.[0] ?? 'a catalyst'}`,
+          fontSize: 11,
+          fill: on ? 'var(--text-secondary)' : 'var(--text-tertiary)',
+          textAnchor: 'middle',
+        },
+      ];
+    }
+
+    // A burner. `electricity` gets the same stand, with the label doing the
+    // distinguishing — the syllabus reactions needing it are heated too.
+    const base = 300;
+    const nodes: SceneNode[] = [
+      { type: 'rect', id: 'burner-base', x: centreX - 26, y: base - 8, width: 52, height: 8, rx: 2, fill: 'var(--sci-conductor)' },
+      { type: 'rect', id: 'burner-stem', x: centreX - 5, y: base - 30, width: 10, height: 22, fill: 'var(--sci-conductor)' },
+    ];
+    if (on) {
+      const tip = floorY(kind) + 6;
+      nodes.push(
+        {
+          type: 'path',
+          id: 'burner-flame-outer',
+          d: `M ${centreX} ${tip} Q ${centreX - 15} ${(tip + base - 30) / 2} ${centreX} ${base - 30} Q ${centreX + 15} ${(tip + base - 30) / 2} ${centreX} ${tip} Z`,
+          fill: 'var(--sci-heat)',
+          opacity: 0.75,
+        },
+        {
+          type: 'path',
+          id: 'burner-flame-inner',
+          d: `M ${centreX} ${tip + 14} Q ${centreX - 7} ${(tip + base - 30) / 2} ${centreX} ${base - 32} Q ${centreX + 7} ${(tip + base - 30) / 2} ${centreX} ${tip + 14} Z`,
+          fill: 'var(--sci-light-ray)',
+          opacity: 0.9,
+        },
+      );
+    }
+    return nodes;
+  }
+
+  /**
+   * The reaction's own flame, at the sample rather than under it.
+   *
+   * Magnesium's dazzling white and the thermit reaction's shower of sparks are
+   * the observation, not a side effect of being heated, so this is driven by
+   * the reaction's `flame` effect and burns only while it is reacting.
+   */
+  private flame(): SceneNode[] {
+    const effect = (this.reaction.effects ?? []).find((e) => e.type === 'flame');
+    if (!effect || effect.type !== 'flame' || !this.reacting) return [];
+    const kind = this.config.vesselKind;
+    const centreX = vesselCentreX(kind);
+    const seat = this.isDry ? solidHeapTopY(kind, 1) : liquidSurfaceY(kind, FILL_FRACTION);
+    // Brightest in the middle of the burn and fading at both ends, so it reads
+    // as catching and then dying down rather than switching on and off.
+    const intensity = Math.sin(Math.PI * this.progress) * 0.75 + 0.25;
+    return [
+      { type: 'circle', id: 'reaction-flame-glow', cx: centreX, cy: seat, r: 46 * intensity, fill: effect.colourHex, opacity: 0.28 * intensity },
+      { type: 'circle', id: 'reaction-flame-core', cx: centreX, cy: seat, r: 17 * intensity, fill: effect.colourHex, opacity: 0.95 },
+    ];
+  }
+
+  /** What the vessel holds: a liquid column, or a heap of dry solid. */
+  private contents(): SceneNode[] {
+    const kind = this.config.vesselKind;
+    const appearance = this.vessel.appearance();
+
+    if (this.isDry) {
+      return [
+        {
+          type: 'path',
+          id: 'vessel-solid',
+          d: solidHeapPath(kind, 1),
+          // The bulk colour, so heating green crystals to red-brown oxide
+          // sweeps the heap itself rather than tinting a liquid that is not
+          // there.
+          fill: appearance.solidColorHex,
+        },
+      ];
+    }
+
+    return [
+      { type: 'path', id: 'vessel-liquid', d: liquidFillPath(kind, FILL_FRACTION), fill: this.liquidColourHex(appearance.fillColorHex) },
+      {
+        type: 'path',
+        id: 'vessel-turbidity',
+        d: liquidFillPath(kind, FILL_FRACTION),
+        // The suspended solid's own colour, not a hardcoded white — a copper
+        // deposit clouds a solution differently from barium sulfate.
+        fill: appearance.precipitateColorHex,
+        // Cloudiness is *suspended* solid, so it clears as the grains settle
+        // out, exactly as a real vessel does. `Vessel.appearance()` reports
+        // how cloudy the liquid would be with everything still in
+        // suspension — a chemistry quantity — and the settling is a property
+        // of the particle system, which lives here.
+        //
+        // This is also what makes the precipitate visible at all: the haze
+        // is drawn in the precipitate's own colour, so a white solid used to
+        // sit under a white fog on a near-colourless liquid.
+        opacity: appearance.turbidity * 0.55 * (1 - this.settledFraction()),
+      },
+    ];
+  }
+
+  getScene(_alpha: number): readonly SceneNode[] {
+    const kind = this.config.vesselKind;
+    const surfaceAnchor = {
+      x: vesselCentreX(kind),
+      y: this.isDry ? solidHeapTopY(kind, 1) : liquidSurfaceY(kind, FILL_FRACTION),
+    };
 
     this.anchors.publishAll({
       liquidSurface: { position: surfaceAnchor },
     });
 
-    const annotations = this.mixed
-      ? buildAnnotationScene(
-          {
-            labels: [
-              {
-                id: 'label-reaction-effect',
-                anchor: { anchor: 'liquidSurface' },
-                text: this.effectLabel(this.reacting),
-                variant: 'pill',
-                offset: { x: 60, y: -70 },
-              },
-            ],
-          },
-          this.anchors.getAll(),
-        )
-      : [];
+    // A reaction waiting on a condition has something worth saying too — that
+    // nothing is happening, and why.
+    const annotations =
+      this.mixed || this.requiredCondition
+        ? buildAnnotationScene(
+            {
+              labels: [
+                {
+                  id: 'label-reaction-effect',
+                  anchor: { anchor: 'liquidSurface' },
+                  text: this.effectLabel(this.reacting),
+                  variant: 'pill',
+                  offset: { x: 60, y: -70 },
+                },
+              ],
+            },
+            this.anchors.getAll(),
+          )
+        : [];
 
     return [
+      group('apparatus', this.apparatus()),
       group('vessel', [
-        { type: 'path', id: 'vessel-liquid', d: liquidFillPath(kind, FILL_FRACTION), fill: this.liquidColourHex(appearance.fillColorHex) },
-        {
-          type: 'path',
-          id: 'vessel-turbidity',
-          d: liquidFillPath(kind, FILL_FRACTION),
-          // The suspended solid's own colour, not a hardcoded white — a copper
-          // deposit clouds a solution differently from barium sulfate.
-          fill: appearance.precipitateColorHex,
-          // Cloudiness is *suspended* solid, so it clears as the grains settle
-          // out, exactly as a real vessel does. `Vessel.appearance()` reports
-          // how cloudy the liquid would be with everything still in
-          // suspension — a chemistry quantity — and the settling is a property
-          // of the particle system, which lives here.
-          //
-          // This is also what makes the precipitate visible at all: the haze
-          // is drawn in the precipitate's own colour, so a white solid used to
-          // sit under a white fog on a near-colourless liquid.
-          opacity: appearance.turbidity * 0.55 * (1 - this.settledFraction()),
-        },
+        ...this.contents(),
         { type: 'path', id: 'vessel-outline', d: vesselOutlinePath(kind), stroke: 'var(--border-strong)', strokeWidth: 2.5, fill: 'none', strokeLinecap: 'round' },
       ]),
       {
@@ -491,6 +732,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
         renderHint: 'svg',
         particles: this.particles.toInstances(),
       },
+      group('reaction-flame', this.flame()),
       ...annotations,
     ];
   }

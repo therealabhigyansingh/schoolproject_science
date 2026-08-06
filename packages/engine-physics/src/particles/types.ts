@@ -16,6 +16,17 @@ export interface Particle {
    */
   readonly baseOpacity: number;
   shape: 'circle' | 'square' | 'triangle';
+  /**
+   * What this particle *is*, for behaviours that must not apply to everything
+   * in the vessel.
+   *
+   * One container can hold two kinds of particle that have to move in opposite
+   * directions — precipitate grains settling downwards while gas bubbles rise
+   * through them — and a behaviour list applies to every particle. Tagging
+   * keeps that a matter of composition (`onlyWhere`) rather than a second
+   * particle system or a per-kind branch inside `step`.
+   */
+  tag: string;
   alive: boolean;
 }
 
@@ -32,4 +43,6 @@ export interface SpawnConfig {
   readonly shape?: ParticleShape;
   /** Seconds; `Infinity` (the default) for a particle with no natural expiry. */
   readonly lifetime?: number;
+  /** Free-form kind, for `onlyWhere`. Empty by default. */
+  readonly tag?: string;
 }

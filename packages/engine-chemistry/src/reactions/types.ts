@@ -34,7 +34,35 @@ export type ReactionEffect =
    * are both colourless, so without an indicator there is nothing to watch.
    */
   | { readonly type: 'indicator'; readonly name: string; readonly beforeHex: string; readonly afterHex: string }
+  /**
+   * The reaction burns: a bright flame at the sample, in its characteristic
+   * colour.
+   *
+   * Separate from `tempDelta` because a flame is not just heat — magnesium's
+   * dazzling white light is the observation Activity 1.1 is about, and the
+   * thermit reaction's point is that it gets hot enough to melt iron. The
+   * temperature rise is still declared separately where it matters.
+   */
+  | { readonly type: 'flame'; readonly colourHex: string }
+  /**
+   * Something you smell rather than see. Several NCERT decompositions are
+   * identified by odour — the burning-sulphur smell of the gases from ferrous
+   * sulphate is how you know which they are — and a simulation that cannot
+   * show it should at least say so rather than leave the observation out.
+   */
+  | { readonly type: 'odour'; readonly note: string }
   | { readonly type: 'crackling' };
+
+/**
+ * Something that has to be supplied for the reaction to go at all.
+ *
+ * NCERT writes these above the arrow, and they are the reason a decomposition
+ * is a decomposition: ferrous sulphate crystals sit unchanged in a test tube
+ * indefinitely until they are heated. Modelling them as a gate rather than as
+ * a caption is what lets a student see that nothing happens until the burner
+ * is lit.
+ */
+export type ReactionCondition = 'heat' | 'light' | 'electricity' | 'catalyst';
 
 export interface ReactionSpecies {
   readonly substanceId: string;
@@ -46,6 +74,12 @@ export interface Reaction {
   readonly name: string;
   readonly reactants: readonly ReactionSpecies[];
   readonly products: readonly ReactionSpecies[];
+  /**
+   * What has to be supplied before the reaction will go, and how it is
+   * described above the arrow. `requires` gates the simulation; `conditions`
+   * is the wording (`"heat"`, `"sunlight"`, `"nickel catalyst, 60 °C"`).
+   */
+  readonly requires?: ReactionCondition;
   readonly conditions?: readonly string[];
   readonly effects?: readonly ReactionEffect[];
   /** Which NCERT figure/activity this models — required for the accuracy review process (PLAN.md §9). */
