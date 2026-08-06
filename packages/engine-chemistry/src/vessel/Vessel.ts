@@ -24,6 +24,26 @@ export interface VesselAppearance {
 }
 
 /**
+ * The answer to "which reagent runs out first?", including the two answers
+ * that are not the name of a reagent. See `Vessel.limitingReagentOf`.
+ */
+export type LimitingReagentReport =
+  | { readonly kind: 'limiting'; readonly substanceId: string }
+  /** Every reactant is present in exactly the ratio the equation needs: all of them are consumed together. */
+  | { readonly kind: 'stoichiometric' }
+  /** Nothing to work with — at least one reactant is absent, so the extent is zero. */
+  | { readonly kind: 'nothingToReact' };
+
+/**
+ * How close two reagent-to-coefficient ratios have to be before the mixture
+ * counts as exactly stoichiometric. Relative, so it holds at any scale.
+ */
+const STOICHIOMETRIC_TOLERANCE = 1e-6;
+
+/** Room temperature in °C — where a vessel sits until something heats it. */
+export const ROOM_TEMPERATURE_C = 25;
+
+/**
  * A reaction container: tracks molar amounts of each substance present and
  * derives its own visual appearance from them (PLAN.md §5.2) — no
  * simulation computes vessel colour/turbidity by hand, they read it off
@@ -37,7 +57,7 @@ export class Vessel {
   private cumulativeExtentMol = 0;
   temperatureC: number;
 
-  constructor(temperatureC = 25) {
+  constructor(temperatureC = ROOM_TEMPERATURE_C) {
     this.temperatureC = temperatureC;
   }
 
@@ -59,14 +79,39 @@ export class Vessel {
     return Number.isFinite(extent) ? Math.max(0, extent) : 0;
   }
 
-  /** Whichever reactant runs out first — the classic limiting-reagent answer. */
-  limitingReagentOf(reaction: Reaction): string | null {
-    let best: { id: string; ratio: number } | null = null;
-    for (const reactant of reaction.reactants) {
-      const ratio = this.amountOf(reactant.substanceId) / reactant.coefficient;
-      if (!best || ratio < best.ratio) best = { id: reactant.substanceId, ratio };
-    }
-    return best?.id ?? null;
+  /**
+   * Whichever reactant runs out first — or the fact that none of them does.
+   *
+   * The tie is the case worth being careful about. Mixing reagents in exactly
+   * the ratio the balanced equation calls for is the *normal* thing to do in a
+   * school activity, and it is what most of this project's entries default
+   * their sliders to. When that happens both reactants are used up together and
+   * neither one limits the other, so naming one of them would be picking
+   * arbitrarily between two identical numbers — and it would teach a student to
+   * go looking for a limiting reagent in a mixture that does not have one.
+   * `stoichiometric` says what is actually true instead.
+   *
+   * Compared with a relative tolerance, because slider arithmetic ("2 × 0.1")
+   * does not land on exact halves and thirds in binary floating point, and a
+   * mixture that is stoichiometric to one part in a million is stoichiometric.
+   */
+  limitingReagentOf(reaction: Reaction): LimitingReagentReport {
+    if (reaction.reactants.length === 0) return { kind: 'nothingToReact' };
+
+    const ratios = reaction.reactants.map((reactant) => ({
+      id: reactant.substanceId,
+      ratio: this.amountOf(reactant.substanceId) / reactant.coefficient,
+    }));
+    const scarcest = ratios.reduce((a, b) => (b.ratio < a.ratio ? b : a));
+    if (scarcest.ratio <= 0) return { kind: 'nothingToReact' };
+
+    // A single reactant — a decomposition — genuinely is what limits the
+    // extent, so it is reported rather than called a balanced mixture.
+    const slack = STOICHIOMETRIC_TOLERANCE * Math.max(1, scarcest.ratio);
+    const inExcess = ratios.filter((r) => r.ratio - scarcest.ratio > slack);
+    if (reaction.reactants.length > 1 && inExcess.length === 0) return { kind: 'stoichiometric' };
+
+    return { kind: 'limiting', substanceId: scarcest.id };
   }
 
   add(substanceId: string, amountMol: number): void {
@@ -113,6 +158,20 @@ export class Vessel {
     this.cumulativeExtentMol += extent;
 
     return { extentMol: extent };
+  }
+
+  /**
+   * Moves the contents towards a temperature something else is holding them
+   * at — a burner under the tube, or the room once it is out.
+   *
+   * Exponential rather than linear, because that is how a warm thing in a cool
+   * room behaves: fast at first, then slower as the gap closes. Written in
+   * terms of `dt` so that stepping in halves lands where stepping in wholes
+   * does, which the animated bench relies on.
+   */
+  approachTemperature(targetC: number, dt: number, timeConstantS = 2): void {
+    if (dt <= 0) return;
+    this.temperatureC += (targetC - this.temperatureC) * (1 - Math.exp(-dt / Math.max(1e-6, timeConstantS)));
   }
 
   /**

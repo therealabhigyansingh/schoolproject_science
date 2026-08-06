@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { REACTIONS } from '../reactions/ReactionRegistry.js';
-import { Vessel } from './Vessel.js';
+import { ROOM_TEMPERATURE_C, Vessel } from './Vessel.js';
 
 describe('Vessel.react — C-09 double displacement (Na2SO4 + BaCl2 -> BaSO4 + NaCl)', () => {
   const reaction = REACTIONS.doubleDisplacementBariumSulfate as (typeof REACTIONS)[string];
@@ -142,7 +142,7 @@ describe('Vessel.react — advancing in slices (how the animated bench runs a re
       ['sodiumSulfate', 1],
       ['bariumChloride', 0.25],
     ]);
-    expect(vessel.limitingReagentOf(reaction)).toBe('bariumChloride');
+    expect(vessel.limitingReagentOf(reaction)).toEqual({ kind: 'limiting', substanceId: 'bariumChloride' });
     expect(vessel.maxExtentOf(reaction)).toBeCloseTo(0.25);
     expect(vessel.amountOf('bariumChloride')).toBeCloseTo(0.25); // untouched
   });
@@ -196,5 +196,86 @@ describe('Vessel.appearance', () => {
     vessel.react(displacement, 0.5);
     // Now copper HAS precipitated, so the liquid genuinely clouds.
     expect(vessel.appearance().turbidity).toBeGreaterThan(0);
+  });
+});
+
+describe('Vessel.limitingReagentOf — when there is no limiting reagent', () => {
+  const precipitation = REACTIONS.doubleDisplacementBariumSulfate as (typeof REACTIONS)[string];
+  const carbonate = REACTIONS.carbonateAcidCarbonDioxide as (typeof REACTIONS)[string];
+
+  it('does not pick one arbitrarily when both reagents run out together', () => {
+    // 1 : 1 in the equation and 1 : 1 in the beaker. Naming either of them
+    // would be choosing between two identical numbers, and would teach a
+    // student to look for a limiting reagent in a mixture that has not got one.
+    const vessel = new Vessel();
+    vessel.add('sodiumSulfate', 0.8);
+    vessel.add('bariumChloride', 0.8);
+    expect(vessel.limitingReagentOf(precipitation)).toEqual({ kind: 'stoichiometric' });
+  });
+
+  it('measures the ratio against the coefficients, not the raw amounts', () => {
+    // Two moles of acid to one of carbonate IS balanced, however unequal the
+    // two numbers look.
+    const vessel = new Vessel();
+    vessel.add('sodiumCarbonate', 0.5);
+    vessel.add('hydrochloricAcid', 1);
+    expect(vessel.limitingReagentOf(carbonate)).toEqual({ kind: 'stoichiometric' });
+
+    vessel.add('hydrochloricAcid', 0.3);
+    expect(vessel.limitingReagentOf(carbonate)).toEqual({ kind: 'limiting', substanceId: 'sodiumCarbonate' });
+  });
+
+  it('is not fooled by the rounding in a slider step', () => {
+    // 0.1 + 0.1 + 0.1 is not 0.3 in binary floating point, and a mixture that
+    // is stoichiometric to one part in a million is stoichiometric.
+    const vessel = new Vessel();
+    vessel.add('sodiumSulfate', 0.1 + 0.1 + 0.1);
+    vessel.add('bariumChloride', 0.3);
+    expect(vessel.limitingReagentOf(precipitation)).toEqual({ kind: 'stoichiometric' });
+  });
+
+  it('still names the sole reactant of a decomposition', () => {
+    // There is nothing to be balanced against, and how much there is of it is
+    // genuinely what decides how far the reaction goes.
+    const decomposition = REACTIONS.leadNitrateDecomposition as (typeof REACTIONS)[string];
+    const vessel = new Vessel();
+    vessel.add('leadNitrate', 1);
+    expect(vessel.limitingReagentOf(decomposition)).toEqual({ kind: 'limiting', substanceId: 'leadNitrate' });
+  });
+
+  it('says nothing can react when one reagent is missing altogether', () => {
+    const vessel = new Vessel();
+    vessel.add('sodiumSulfate', 1);
+    expect(vessel.limitingReagentOf(precipitation)).toEqual({ kind: 'nothingToReact' });
+    expect(vessel.maxExtentOf(precipitation)).toBe(0);
+  });
+});
+
+describe('Vessel.approachTemperature — held at a temperature by something outside it', () => {
+  it('closes on the target without overshooting it', () => {
+    const vessel = new Vessel();
+    vessel.approachTemperature(470, 1);
+    const after1s = vessel.temperatureC;
+    expect(after1s).toBeGreaterThan(ROOM_TEMPERATURE_C);
+    expect(after1s).toBeLessThan(470);
+
+    for (let i = 0; i < 100; i++) vessel.approachTemperature(470, 0.5);
+    expect(vessel.temperatureC).toBeCloseTo(470);
+  });
+
+  it('cools back down the same way', () => {
+    const vessel = new Vessel(600);
+    for (let i = 0; i < 100; i++) vessel.approachTemperature(ROOM_TEMPERATURE_C, 0.5);
+    expect(vessel.temperatureC).toBeCloseTo(ROOM_TEMPERATURE_C);
+  });
+
+  it('lands in the same place whether it is stepped in halves or wholes', () => {
+    // The bench steps at whatever rate the browser gives it, and two machines
+    // showing the same activity must show the same temperature.
+    const coarse = new Vessel();
+    const fine = new Vessel();
+    for (let i = 0; i < 10; i++) coarse.approachTemperature(300, 0.2);
+    for (let i = 0; i < 20; i++) fine.approachTemperature(300, 0.1);
+    expect(fine.temperatureC).toBeCloseTo(coarse.temperatureC, 9);
   });
 });

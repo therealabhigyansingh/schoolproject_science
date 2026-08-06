@@ -20,6 +20,20 @@ export type ReactionEffect =
    */
   | { readonly type: 'dissolvingProduct'; readonly substanceId: string }
   | { readonly type: 'gasEvolved'; readonly substanceId: string }
+  /**
+   * The mixture's own temperature change: **positive for exothermic**,
+   * negative for endothermic.
+   *
+   * `celsius` is the change you would actually measure doing the activity at
+   * the scale NCERT describes it — not a figure derived from ΔH, which would
+   * need a solvent mass and a heat capacity the vessel does not model. So
+   * neutralising 1 M acid with 1 M alkali is about +7 °C, not the +57 kJ/mol
+   * the reaction releases. Reactions whose heat is real but too slow to feel
+   * (iron rusting over days) or genuinely negligible (esterification) declare
+   * nothing, and reactions held at a temperature by a burner use `runsAtC`
+   * instead — both are documented at the reaction rather than left to be
+   * inferred from an absence.
+   */
   | { readonly type: 'tempDelta'; readonly celsius: number }
   | { readonly type: 'colourChange'; readonly fromHex: string; readonly toHex: string }
   /**
@@ -106,6 +120,19 @@ export interface Reaction {
    */
   readonly requires?: ReactionCondition;
   readonly conditions?: readonly string[];
+  /**
+   * The temperature the mixture is actually held at while it is being heated,
+   * in °C.
+   *
+   * Only meaningful with `requires: 'heat'`, and it is the reason those
+   * reactions go at all: ferrous sulphate sits unchanged in a tube at room
+   * temperature and decomposes at red heat. Without it a reaction driven by a
+   * burner would report the room temperature it started from, which is the one
+   * temperature it certainly is not at. Unlike `tempDelta` this is a level, not
+   * a change — the burner supplies the heat and holds it there, and it falls
+   * back towards the room once the burner is out.
+   */
+  readonly runsAtC?: number;
   readonly effects?: readonly ReactionEffect[];
   /** Which NCERT figure/activity this models — required for the accuracy review process (PLAN.md §9). */
   readonly ncertRef: string;

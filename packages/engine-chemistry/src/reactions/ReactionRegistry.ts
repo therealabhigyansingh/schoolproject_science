@@ -20,7 +20,14 @@ export const REACTIONS: Record<string, Reaction> = {
       { substanceId: 'bariumSulfate', coefficient: 1 },
       { substanceId: 'sodiumChloride', coefficient: 2 },
     ],
-    effects: [{ type: 'precipitate', substanceId: 'bariumSulfate' }],
+    effects: [
+      { type: 'precipitate', substanceId: 'bariumSulfate' },
+      // Precipitating barium sulfate gives out about 26 kJ/mol, so in the
+      // dilute solutions this activity uses the mixture warms by a degree or
+      // so — real, and only just measurable. Declared rather than omitted so
+      // the readout does not claim the mixture stayed at room temperature.
+      { type: 'tempDelta', celsius: 1 },
+    ],
   },
 
   displacementCopperByIron: {
@@ -35,7 +42,12 @@ export const REACTIONS: Record<string, Reaction> = {
       { substanceId: 'ironSulfate', coefficient: 1 },
       { substanceId: 'copper', coefficient: 1 },
     ],
-    effects: [{ type: 'colourChange', fromHex: '#2f6fd6', toHex: '#c7d9a8' }],
+    effects: [
+      { type: 'colourChange', fromHex: '#2f6fd6', toHex: '#c7d9a8' },
+      // Iron displacing copper releases about 149 kJ/mol; the tube is
+      // noticeably warm by the time the blue has gone.
+      { type: 'tempDelta', celsius: 6 },
+    ],
   },
 
   neutralisationHclNaoh: {
@@ -51,7 +63,13 @@ export const REACTIONS: Record<string, Reaction> = {
       { substanceId: 'water', coefficient: 1 },
     ],
     effects: [
-      { type: 'tempDelta', celsius: 3 },
+      // The enthalpy of neutralisation of a strong acid by a strong alkali is
+      // −57.1 kJ/mol. At the scale of the activity — say 50 mL of 1 M acid to
+      // 50 mL of 1 M alkali, so 0.05 mol in about 100 g of solution — that is
+      // 2.9 kJ into 100 g of water, and the thermometer goes up by close to
+      // seven degrees. It is the standard school measurement of ΔH_neut, and it
+      // is why the instruction is to touch the beaker.
+      { type: 'tempDelta', celsius: 7 },
       // Phenolphthalein: pink in the alkali, colourless once the acid has
       // neutralised it. Both the salt and the water produced here are
       // colourless, so without an indicator this reaction has nothing to see.
@@ -78,7 +96,10 @@ export const REACTIONS: Record<string, Reaction> = {
     ],
     effects: [
       { type: 'gasEvolved', substanceId: 'carbonDioxide' },
-      { type: 'tempDelta', celsius: 1 },
+      // Exothermic, at about 26 kJ/mol — a few degrees, not the cooling a
+      // *hydrogen*carbonate would give. (Sodium bicarbonate and acid is the
+      // well-known endothermic one; the carbonate is not.)
+      { type: 'tempDelta', celsius: 3 },
     ],
   },
 
@@ -99,6 +120,10 @@ export const REACTIONS: Record<string, Reaction> = {
     products: [{ substanceId: 'magnesiumOxide', coefficient: 2 }],
     effects: [
       { type: 'flame', colourHex: '#ffffff' },
+      // No `runsAtC`: a ribbon held in tongs in the open air is not a mixture
+      // whose temperature anyone takes, and the bench reports it as not
+      // measured rather than inventing a figure for it. The declaration here
+      // is that the reaction is strongly exothermic, which the flame shows.
       { type: 'tempDelta', celsius: 40 },
       { type: 'colourChange', fromHex: '#b8bcc4', toHex: '#f4f4f0' },
       // The dense white fumes of Activity 1.1. Magnesium oxide is a solid, but
@@ -128,6 +153,10 @@ export const REACTIONS: Record<string, Reaction> = {
     ncertRef: 'Ch 1, §1.2.2',
     requires: 'heat',
     conditions: ['heat'],
+    // The water of crystallisation goes at around 300 °C and the anhydrous
+    // sulphate itself only breaks up at red heat, which is why NCERT says to
+    // heat it strongly. Endothermic: the burner is paying for it.
+    runsAtC: 680,
     reactants: [{ substanceId: 'ferrousSulfateCrystals', coefficient: 2 }],
     products: [
       { substanceId: 'ironOxide', coefficient: 1 },
@@ -148,6 +177,9 @@ export const REACTIONS: Record<string, Reaction> = {
     ncertRef: 'Ch 1, §1.2.2',
     requires: 'heat',
     conditions: ['heat'],
+    // Lead nitrate crackles apart at about 470 °C. Endothermic, like every
+    // thermal decomposition — the heat that breaks the bonds is the burner's.
+    runsAtC: 470,
     reactants: [{ substanceId: 'leadNitrate', coefficient: 2 }],
     products: [
       { substanceId: 'leadOxide', coefficient: 2 },
@@ -166,6 +198,9 @@ export const REACTIONS: Record<string, Reaction> = {
     ncertRef: 'Ch 1, §1.2.2',
     requires: 'light',
     conditions: ['sunlight'],
+    // Endothermic (+127 kJ/mol), but the energy arrives as light rather than
+    // as heat, so the dish does not measurably warm or cool: no `tempDelta`,
+    // and `runsAtC` would be wrong — there is no burner holding it anywhere.
     reactants: [{ substanceId: 'silverChloride', coefficient: 2 }],
     products: [
       { substanceId: 'silver', coefficient: 2 },
@@ -181,6 +216,10 @@ export const REACTIONS: Record<string, Reaction> = {
     ncertRef: 'Ch 1, §1.2.5',
     requires: 'heat',
     conditions: ['heat in air'],
+    // Copper has to be red hot before the surface blackens. Exothermic in
+    // itself (−157 kJ/mol of CuO), but the burner sets the temperature, so the
+    // level is what the readout should show and not a rise from the room.
+    runsAtC: 600,
     reactants: [
       { substanceId: 'copper', coefficient: 2 },
       { substanceId: 'oxygen', coefficient: 1 },
@@ -195,6 +234,8 @@ export const REACTIONS: Record<string, Reaction> = {
     ncertRef: 'Ch 1, §1.2.5',
     requires: 'heat',
     conditions: ['pass hydrogen over it, and heat'],
+    // Hydrogen reduces copper oxide from around 300 °C.
+    runsAtC: 300,
     reactants: [
       { substanceId: 'copperOxide', coefficient: 1 },
       { substanceId: 'hydrogen', coefficient: 1 },
@@ -213,6 +254,11 @@ export const REACTIONS: Record<string, Reaction> = {
     name: 'Iron + Oxygen → Iron(III) oxide (rust)',
     ncertRef: 'Ch 1, §1.3.1',
     conditions: ['moist air, over days'],
+    // Strongly exothermic on paper (−824 kJ/mol of Fe₂O₃) and completely
+    // imperceptible in practice: spread over days, the heat leaks away as fast
+    // as it appears. No `tempDelta`, because a nail that gets warm as it rusts
+    // would be the wrong thing to teach. (Rusting *does* warm things when it is
+    // made fast enough — that is how a chemical hand warmer works.)
     reactants: [
       { substanceId: 'iron', coefficient: 4 },
       { substanceId: 'oxygen', coefficient: 3 },
@@ -239,7 +285,10 @@ export const REACTIONS: Record<string, Reaction> = {
     ],
     effects: [
       { type: 'gasEvolved', substanceId: 'hydrogen' },
-      { type: 'tempDelta', celsius: 4 },
+      // −143 kJ/mol, but granulated zinc takes its time, so the heat comes out
+      // over minutes and some of it escapes as it goes. The observation is
+      // that the tube becomes distinctly warm to hold, not that it boils.
+      { type: 'tempDelta', celsius: 8 },
     ],
   },
 
@@ -255,9 +304,15 @@ export const REACTIONS: Record<string, Reaction> = {
       { substanceId: 'copperChloride', coefficient: 1 },
       { substanceId: 'water', coefficient: 1 },
     ],
-    // The black powder disappears and the liquid turns blue-green: a metal
-    // oxide behaving as a base.
-    effects: [{ type: 'colourChange', fromHex: '#33302f', toHex: '#3f9fa8' }],
+    effects: [
+      // The black powder disappears and the liquid turns blue-green: a metal
+      // oxide behaving as a base.
+      { type: 'colourChange', fromHex: '#33302f', toHex: '#3f9fa8' },
+      // And behaving as a base thermally too. This is a neutralisation, so it
+      // gives out heat like one — around 60 kJ/mol, a few degrees at the scale
+      // of the activity.
+      { type: 'tempDelta', celsius: 5 },
+    ],
   },
 
   copperSulfateDehydration: {
@@ -266,6 +321,10 @@ export const REACTIONS: Record<string, Reaction> = {
     ncertRef: 'Ch 2, §2.4.4 Activity 2.10',
     requires: 'heat',
     conditions: ['heat'],
+    // Endothermic (+78 kJ/mol): driving water out of a crystal costs energy,
+    // which is exactly why it has to be heated and why adding the water back
+    // gives the heat out again.
+    runsAtC: 250,
     reactants: [{ substanceId: 'copperSulfateHydrate', coefficient: 1 }],
     products: [
       { substanceId: 'copperSulfateAnhydrous', coefficient: 1 },
@@ -284,6 +343,9 @@ export const REACTIONS: Record<string, Reaction> = {
     ],
     products: [{ substanceId: 'gypsum', coefficient: 2 }],
     effects: [
+      // Hydration is exothermic, and a setting plaster cast is warm to the
+      // hand — the same physics as slaking quicklime, an order of magnitude
+      // gentler. Anyone who has had a limb set has felt this.
       { type: 'tempDelta', celsius: 8 },
       // The water is absorbed rather than left behind: the paste hardens right
       // through into a single mass. See `sets` for why this is not the same
@@ -335,8 +397,12 @@ export const REACTIONS: Record<string, Reaction> = {
       { type: 'flame', colourHex: '#ffcf6b' },
       { type: 'molten', substanceId: 'iron' },
       // Hot enough to melt the iron it produces — which is the whole reason it
-      // is used to weld railway track.
-      { type: 'tempDelta', celsius: 120 },
+      // is used to weld railway track, and which sets a floor under this
+      // number: iron melts at 1538 °C, so anything lower would contradict the
+      // molten pool in the crucible. A thermit reaction peaks around 2500 °C.
+      // Far beyond any laboratory thermometer, so the bench reports it without
+      // drawing one.
+      { type: 'tempDelta', celsius: 2475 },
     ],
   },
 
@@ -358,9 +424,14 @@ export const REACTIONS: Record<string, Reaction> = {
       { substanceId: 'ethanoicAcid', coefficient: 1 },
       { substanceId: 'water', coefficient: 1 },
     ],
-    // The purple of the permanganate is discharged as it does the oxidising —
-    // the standard way of telling the reaction has finished.
-    effects: [{ type: 'indicator', name: 'Alkaline KMnO₄', beforeHex: '#8b3fd6', afterHex: '#f4f6f8' }],
+    effects: [
+      // The purple of the permanganate is discharged as it does the oxidising —
+      // the standard way of telling the reaction has finished.
+      { type: 'indicator', name: 'Alkaline KMnO₄', beforeHex: '#8b3fd6', afterHex: '#f4f6f8' },
+      // Oxidations give out heat, this one included, though it is run warm on
+      // a water bath so the rise is on top of that rather than from the room.
+      { type: 'tempDelta', celsius: 4 },
+    ],
   },
 
   hydrogenationOfOil: {
@@ -374,8 +445,13 @@ export const REACTIONS: Record<string, Reaction> = {
       { substanceId: 'hydrogen', coefficient: 1 },
     ],
     products: [{ substanceId: 'stearicAcid', coefficient: 1 }],
-    // An unsaturated liquid oil becoming a saturated solid fat: vanaspati.
-    effects: [{ type: 'colourChange', fromHex: '#e8d47a', toHex: '#f2ead0' }],
+    effects: [
+      // An unsaturated liquid oil becoming a saturated solid fat: vanaspati.
+      { type: 'colourChange', fromHex: '#e8d47a', toHex: '#f2ead0' },
+      // Adding hydrogen across a double bond releases about 120 kJ/mol.
+      // Industrial hydrogenators have to be cooled, not heated.
+      { type: 'tempDelta', celsius: 6 },
+    ],
   },
 
   methaneSubstitution: {
@@ -392,7 +468,13 @@ export const REACTIONS: Record<string, Reaction> = {
       { substanceId: 'chloromethane', coefficient: 1 },
       { substanceId: 'hydrochloricAcid', coefficient: 1 },
     ],
-    effects: [{ type: 'colourChange', fromHex: '#d6e6ab', toHex: '#eef2f6' }],
+    effects: [
+      { type: 'colourChange', fromHex: '#d6e6ab', toHex: '#eef2f6' },
+      // Free-radical chlorination gives out about 100 kJ/mol. In bright
+      // sunlight the chain runs away and the mixture explodes; in diffused
+      // light it just warms.
+      { type: 'tempDelta', celsius: 4 },
+    ],
   },
 
   esterification: {
@@ -409,6 +491,10 @@ export const REACTIONS: Record<string, Reaction> = {
       { substanceId: 'ethylEthanoate', coefficient: 1 },
       { substanceId: 'water', coefficient: 1 },
     ],
+    // No `tempDelta`: esterification is very nearly thermoneutral (a couple of
+    // kJ/mol either way, depending on whose data you take), which is unusual
+    // enough to be worth stating. The warming in the instructions is applied
+    // from outside to get it moving, not given out by the reaction.
     effects: [{ type: 'odour', note: 'a sweet, fruity smell — the ester' }],
   },
 
@@ -425,7 +511,8 @@ export const REACTIONS: Record<string, Reaction> = {
       { substanceId: 'sodiumChloride', coefficient: 2 },
     ],
     // The curdy solid that forms instead of a lather — why soap is useless in
-    // hard water and a detergent is not.
+    // hard water and a detergent is not. No measurable heat: precipitating a
+    // soap is worth a small fraction of a degree in a basin of wash water.
     effects: [{ type: 'precipitate', substanceId: 'calciumStearate' }],
   },
 };

@@ -1,3 +1,4 @@
+import { ROOM_TEMPERATURE_C } from '@sci/engine-chemistry';
 import { SceneStage, type SceneStageHandle, useLiveReadouts, useSimulationLoop } from '@sci/kernel/react';
 import { Button, Panel, ParamControls, PlaybackControls, Readout } from '@sci/ui';
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
@@ -123,6 +124,8 @@ export function ReactionVesselBenchView({ config }: ReactionVesselBenchViewProps
     playPop(audio.current);
   });
 
+  const temperature = sim.probes.getFormatted('temperature') ?? `${ROOM_TEMPERATURE_C.toFixed(1)}`;
+
   return (
     // align-items:'start' is deliberate — see the equivalent comment in
     // RayOpticsBenchView.tsx. Without it, grid's default align-items:stretch
@@ -161,7 +164,13 @@ export function ReactionVesselBenchView({ config }: ReactionVesselBenchViewProps
           <ParamControls controller={sim.params} />
         </Panel>
         <Panel title="Readouts">
-          <Readout label="Temperature" value={sim.probes.getFormatted('temperature') ?? '25.0'} unit="°C" />
+          {/* No unit on "Not measured" — a ribbon burning in tongs has no
+              mixture whose temperature there is to take. */}
+          {temperature === 'Not measured' ? (
+            <Readout label="Temperature" value={temperature} />
+          ) : (
+            <Readout label="Temperature" value={temperature} unit="°C" />
+          )}
           <Readout label="Reaction progress" value={sim.probes.getFormatted('reactionProgress') ?? '0'} unit="%" />
           <Readout label="Limiting reagent" value={sim.probes.getFormatted('limitingReagent') ?? 'Not yet mixed'} />
         </Panel>

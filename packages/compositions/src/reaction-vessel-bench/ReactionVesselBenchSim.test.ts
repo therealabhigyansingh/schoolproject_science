@@ -1,4 +1,5 @@
 import { hexToLab } from '@sci/core-math';
+import { type LimitingReagentReport, REACTIONS } from '@sci/engine-chemistry';
 import { floorY, liquidSurfaceY } from './geometry.js';
 import { describe, expect, it } from 'vitest';
 import { ReactionVesselBenchSim } from './ReactionVesselBenchSim.js';
@@ -38,7 +39,7 @@ describe('ReactionVesselBenchSim: double displacement (reproduces the C-09 pilot
     const sim = new ReactionVesselBenchSim(config);
     sim.mix();
     sim.step(DT);
-    expect(sim.probes.getLatest<string | null>('limitingReagent')).toBe('bariumChloride');
+    expect(sim.probes.getLatest<LimitingReagentReport>('limitingReagent')).toEqual({ kind: 'limiting', substanceId: 'bariumChloride' });
   });
 
   it('reports the limiting reagent from the mix-time amounts, not whatever the slider says later', () => {
@@ -46,7 +47,7 @@ describe('ReactionVesselBenchSim: double displacement (reproduces the C-09 pilot
     sim.mix();
     sim.params.set('bariumChloride', 2); // moved after mixing — must not rewrite history
     sim.step(DT);
-    expect(sim.probes.getLatest<string | null>('limitingReagent')).toBe('bariumChloride');
+    expect(sim.probes.getLatest<LimitingReagentReport>('limitingReagent')).toEqual({ kind: 'limiting', substanceId: 'bariumChloride' });
   });
 
   it('grows the precipitate cloud over time rather than dumping it in at once', () => {
@@ -129,7 +130,7 @@ describe('ReactionVesselBenchSim: a second reaction (displacement) as pure confi
     // The iron is dropped in, so which reagent runs out first is not settled
     // until it has landed — nothing can be limiting while it is still in the air.
     run(sim, 1);
-    expect(sim.probes.getLatest<string | null>('limitingReagent')).toBe('copperSulfate');
+    expect(sim.probes.getLatest<LimitingReagentReport>('limitingReagent')).toEqual({ kind: 'limiting', substanceId: 'copperSulfate' });
   });
 
   it('renders a test-tube vessel outline distinct from a beaker', () => {
@@ -189,8 +190,10 @@ describe('ReactionVesselBenchSim: temperature (exothermic neutralisation)', () =
     const settled = sim.probes.getLatest<number>('temperature') ?? 0;
 
     expect(midway).toBeGreaterThan(25);
-    expect(midway).toBeLessThan(28);
-    expect(settled).toBeCloseTo(28); // 25 + the reaction's declared +3 °C
+    expect(midway).toBeLessThan(32);
+    // 25 + the +7 °C a strong acid neutralising a strong alkali actually gives
+    // at the scale of the activity — the standard school measurement of ΔH.
+    expect(settled).toBeCloseTo(32);
   });
 });
 
@@ -714,18 +717,44 @@ describe('ReactionVesselBenchSim — an exothermic reaction has something to wat
   });
 
   it('gives no thermometer to a reaction with no heat to report', () => {
+    // Esterification is very nearly thermoneutral, which is why it declares no
+    // temperature change at all.
     const sim = new ReactionVesselBenchSim({
       id: 'test-no-heat',
-      title: 'Precipitation',
-      reactionId: 'doubleDisplacementBariumSulfate',
-      vesselKind: 'beaker',
+      title: 'Esterification',
+      reactionId: 'esterification',
+      vesselKind: 'test-tube',
       reagents: [
-        { substanceId: 'sodiumSulfate', label: 'A', min: 0.2, max: 2, default: 1 },
-        { substanceId: 'bariumChloride', label: 'B', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'ethanoicAcid', label: 'A', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'ethanol', label: 'B', min: 0.2, max: 2, default: 1 },
       ],
     } as ReactionVesselBenchConfig);
     run(sim, 0.5);
     expect(nodes(sim, 'thermometer')).toHaveLength(0);
+  });
+
+  it('gives no thermometer to a reaction that would destroy one either', () => {
+    // A laboratory thermometer stops at about 110 °C. Drawing one in a thermit
+    // crucible, its column pinned at the top of a scale it cannot reach, would
+    // be showing an instrument taking a reading it is incapable of taking.
+    const sim = new ReactionVesselBenchSim({
+      id: 'test-off-scale',
+      title: 'Thermit',
+      reactionId: 'thermitReaction',
+      vesselKind: 'beaker',
+      contents: 'solid',
+      reactionDurationS: 2,
+      reagents: [
+        { substanceId: 'ironOxide', label: 'Iron(III) oxide', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'aluminium', label: 'Aluminium', min: 0.2, max: 3, default: 2 },
+      ],
+    } as ReactionVesselBenchConfig);
+    sim.mix();
+    run(sim, 3);
+    expect(nodes(sim, 'thermometer')).toHaveLength(0);
+    // But the temperature is still reported, and it is above the melting point
+    // of the iron the reaction is pouring out.
+    expect(sim.probes.getLatest<number>('temperature')).toBeGreaterThan(1538);
   });
 
   it('steams once it is hot enough to, and not before', () => {
@@ -926,7 +955,7 @@ describe('ReactionVesselBenchSim — a hot mixture bubbles inside the liquid', (
   const FLOOR = floorY('beaker');
 
   const particles = (sim: ReactionVesselBenchSim) =>
-    (sim.getScene(0).find((n) => n.id === 'reaction-particles') as { particles: readonly { x: number; y: number; r: number }[] }).particles;
+    (sim.getScene(0).find((n) => n.id === 'reaction-particles') as { particles: readonly { x: number; y: number; r: number; fill: string }[] }).particles;
 
   const slaking = () =>
     new ReactionVesselBenchSim({
@@ -996,14 +1025,57 @@ describe('ReactionVesselBenchSim — a hot mixture bubbles inside the liquid', (
       ],
     } as ReactionVesselBenchConfig);
     sim.mix();
-    run(sim, 4);
-    // Plenty hot, and plenty of fumes — but not one bubble, because a bubble
-    // has to be a bubble *in* something. Bubbles are the only thing that starts
-    // down in the depth of the liquid; fumes and steam all come off the top of
-    // whatever is there and rise.
-    expect(sim.probes.getLatest<number>('temperature')).toBeGreaterThan(45);
+    // Mid-burn: the ribbon is only alight for two seconds, and once it has
+    // burnt out it stops giving off anything, fumes included.
+    run(sim, 1.5);
+    // Plenty of fumes — but not one bubble, because a bubble has to be a
+    // bubble *in* something. Bubbles are the only thing that starts down in the
+    // depth of the liquid; fumes and steam all come off the top of whatever is
+    // there and rise.
     expect(particles(sim).length).toBeGreaterThan(0);
     expect(particles(sim).filter((p) => p.y > FLOOR - 25)).toHaveLength(0);
+  });
+
+  it('takes no temperature at all from a ribbon held in tongs', () => {
+    // There is no mixture and no vessel, so there is nothing to put a
+    // thermometer in and no reading to report. A number in that box would be a
+    // measurement of nothing.
+    const sim = new ReactionVesselBenchSim({
+      id: 'test-tongs-temp',
+      title: 'Burning magnesium',
+      reactionId: 'magnesiumBurning',
+      vesselKind: 'beaker',
+      holder: 'tongs',
+      reactionDurationS: 2,
+      reagents: [
+        { substanceId: 'magnesium', label: 'Magnesium', min: 0.2, max: 2, default: 2 },
+        { substanceId: 'oxygen', label: 'Oxygen', min: 0.2, max: 2, default: 1 },
+      ],
+    } as ReactionVesselBenchConfig);
+    sim.mix();
+    run(sim, 3);
+    expect(sim.probes.getLatest('temperature')).toBeNull();
+    expect(sim.probes.getFormatted('temperature')).toBe('Not measured');
+  });
+
+  it('does not steam a dry tube that has no water in it to steam', () => {
+    // Lead nitrate at 470 °C is far hotter than anything that steams here, and
+    // gives off nothing but brown nitrogen dioxide. A white plume over it would
+    // be inventing water that was never in the tube.
+    const sim = new ReactionVesselBenchSim({
+      id: 'test-dry-roast',
+      title: 'Lead nitrate',
+      reactionId: 'leadNitrateDecomposition',
+      vesselKind: 'test-tube',
+      contents: 'solid',
+      reactionDurationS: 2,
+      reagents: [{ substanceId: 'leadNitrate', label: 'Lead nitrate', min: 0.2, max: 2, default: 1 }],
+    } as ReactionVesselBenchConfig);
+    sim.mix();
+    run(sim, 3);
+    expect(sim.probes.getLatest<number>('temperature')).toBeGreaterThan(400);
+    // Everything in there is brown gas, not white steam.
+    for (const p of particles(sim)) expect(p.fill).not.toBe('#e8eef6');
   });
 
   it('bubbles harder the hotter it gets', () => {
@@ -1117,7 +1189,7 @@ describe('ReactionVesselBenchSim — pouring a reagent in', () => {
     sim.mix();
     run(sim, 2);
     // Limited by the quicklime, not by water short-changed on the way in.
-    expect(sim.probes.getLatest<string>('limitingReagent')).toBe('calciumOxide');
+    expect(sim.probes.getLatest<LimitingReagentReport>('limitingReagent')).toEqual({ kind: 'limiting', substanceId: 'calciumOxide' });
   });
 
   it('takes the heap up into the mixture as the water covers it', () => {
@@ -1549,5 +1621,130 @@ describe('ReactionVesselBenchSim — a mixture that sets, rather than one that s
     // ...and a heap of grains on the bottom once it has fallen through.
     expect(node(sim, 'set-mass')).toBeUndefined();
     expect(particleCount(sim)).toBeGreaterThan(0);
+  });
+});
+
+describe('ReactionVesselBenchSim — the temperature a reaction is actually at', () => {
+  const run = (sim: ReactionVesselBenchSim, seconds: number) => {
+    const steps = Math.round(seconds / DT);
+    for (let i = 0; i < steps; i++) sim.step(DT);
+  };
+
+  it('does not report a tube over a lit burner as sitting at room temperature', () => {
+    // Ferrous sulphate needs red heat to decompose at all — that is the whole
+    // reason the activity has a burner in it. Leaving the readout at 25 °C
+    // would be reporting the one temperature the tube is certainly not at.
+    const sim = new ReactionVesselBenchSim({
+      id: 'test-burner-heat',
+      title: 'Ferrous sulphate',
+      reactionId: 'ferrousSulfateDecomposition',
+      vesselKind: 'test-tube',
+      contents: 'solid',
+      reactionDurationS: 3,
+      reagents: [{ substanceId: 'ferrousSulfateCrystals', label: 'Crystals', min: 0.2, max: 2, default: 1 }],
+    } as ReactionVesselBenchConfig);
+
+    // Cold until the burner is lit, which is the causal step the entry exists
+    // to show.
+    run(sim, 1);
+    expect(sim.probes.getLatest<number>('temperature')).toBeCloseTo(25);
+
+    sim.mix();
+    run(sim, 8);
+    expect(sim.probes.getLatest<number>('temperature')).toBeGreaterThan(660);
+    expect(sim.probes.getLatest<number>('temperature')).toBeLessThanOrEqual(680);
+  });
+
+  it('warms up over the reaction rather than jumping there', () => {
+    const sim = new ReactionVesselBenchSim({
+      id: 'test-burner-ramp',
+      title: 'Lead nitrate',
+      reactionId: 'leadNitrateDecomposition',
+      vesselKind: 'test-tube',
+      contents: 'solid',
+      reactionDurationS: 3,
+      reagents: [{ substanceId: 'leadNitrate', label: 'Lead nitrate', min: 0.2, max: 2, default: 1 }],
+    } as ReactionVesselBenchConfig);
+    sim.mix();
+    const readings: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      run(sim, 0.5);
+      readings.push(sim.probes.getLatest<number>('temperature') ?? 0);
+    }
+    for (let i = 1; i < readings.length; i++) expect(readings[i] as number).toBeGreaterThan(readings[i - 1] as number);
+    expect(readings[0] as number).toBeLessThan(470);
+  });
+
+  it('gives every exothermic reaction a rise to report, and the neutral ones none', () => {
+    // The check that matters is that nothing exothermic is left reporting the
+    // room temperature it started from. `esterification` is in the list because
+    // it is genuinely almost thermoneutral, which is the exception worth
+    // keeping honest.
+    const exothermic = ['neutralisationHclNaoh', 'quicklimeSlaking', 'zincAcidHydrogen', 'plasterOfParisSetting', 'displacementCopperByIron', 'metalOxideWithAcid', 'carbonateAcidCarbonDioxide'];
+    for (const id of exothermic) {
+      const reaction = REACTIONS[id] as (typeof REACTIONS)[string];
+      const rise = (reaction.effects ?? []).find((e) => e.type === 'tempDelta');
+      expect(rise, id).toBeDefined();
+      if (rise?.type === 'tempDelta') expect(rise.celsius, id).toBeGreaterThan(0);
+    }
+    const neutral = REACTIONS.esterification as (typeof REACTIONS)[string];
+    expect((neutral.effects ?? []).some((e) => e.type === 'tempDelta')).toBe(false);
+  });
+
+  it('is hot enough, in the thermit reaction, to have melted the iron it is pouring', () => {
+    // Otherwise the readout and the glowing pool in the crucible would be
+    // making contradictory claims about the same moment.
+    const thermit = REACTIONS.thermitReaction as (typeof REACTIONS)[string];
+    const rise = (thermit.effects ?? []).find((e) => e.type === 'tempDelta');
+    const molten = (thermit.effects ?? []).some((e) => e.type === 'molten');
+    expect(molten).toBe(true);
+    if (rise?.type === 'tempDelta') expect(25 + rise.celsius).toBeGreaterThan(1538); // the melting point of iron
+  });
+});
+
+describe('ReactionVesselBenchSim — a mixture with no limiting reagent', () => {
+  const run = (sim: ReactionVesselBenchSim, seconds: number) => {
+    const steps = Math.round(seconds / DT);
+    for (let i = 0; i < steps; i++) sim.step(DT);
+  };
+
+  const balanced = () =>
+    new ReactionVesselBenchSim({
+      id: 'test-balanced',
+      title: 'Neutralisation',
+      reactionId: 'neutralisationHclNaoh',
+      vesselKind: 'beaker',
+      reactionDurationS: 1,
+      reagents: [
+        { substanceId: 'hydrochloricAcid', label: 'Acid', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'sodiumHydroxide', label: 'Base', min: 0.2, max: 2, default: 1 },
+      ],
+    } as ReactionVesselBenchConfig);
+
+  it('says so, instead of naming whichever reagent happens to be listed first', () => {
+    const sim = balanced();
+    sim.mix();
+    run(sim, 2);
+    expect(sim.probes.getLatest<LimitingReagentReport>('limitingReagent')).toEqual({ kind: 'stoichiometric' });
+    expect(sim.probes.getFormatted('limitingReagent')).toBe('Neither — exactly stoichiometric');
+    expect(sim.describeState()).toContain('both reagents exactly used up');
+  });
+
+  it('names one the moment the mixture stops being balanced', () => {
+    const sim = balanced();
+    sim.params.set('sodiumHydroxide', 0.6);
+    sim.mix();
+    run(sim, 2);
+    expect(sim.probes.getLatest<LimitingReagentReport>('limitingReagent')).toEqual({ kind: 'limiting', substanceId: 'sodiumHydroxide' });
+    expect(sim.describeState()).toContain('limited by Sodium hydroxide');
+  });
+
+  it('leaves nothing of either reagent behind when it was balanced', () => {
+    // Which is what makes "neither is limiting" true rather than a dodge.
+    const sim = balanced();
+    sim.mix();
+    run(sim, 3);
+    expect(sim.probes.getLatest<number>('reactionProgress')).toBeCloseTo(1);
+    expect(sim.describeState()).not.toContain('limited by');
   });
 });

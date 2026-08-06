@@ -13,7 +13,7 @@ import {
   settleFloor,
   tagged,
 } from '@sci/engine-physics';
-import { type Reaction, REACTIONS, SUBSTANCES, Vessel } from '@sci/engine-chemistry';
+import { type LimitingReagentReport, type Reaction, REACTIONS, ROOM_TEMPERATURE_C, SUBSTANCES, Vessel } from '@sci/engine-chemistry';
 import { buildAnnotationScene } from '@sci/engine-annotate';
 import { type ParamSchema, type SceneNode, SimulationEngine, group } from '@sci/kernel';
 import type { ReactionVesselBenchConfig, ReagentConfig } from './config.js';
@@ -77,6 +77,14 @@ const BUOYANT = 'buoyant';
  * never gets near this temperature, so nothing does.
  */
 const STEAMING_ABOVE_C = 45;
+
+/**
+ * How quickly a mixture comes up to the temperature the burner is holding it
+ * at. A couple of seconds of demonstration time, not of real time: a tube of
+ * crystals takes a minute or two to reach red heat, and the whole reaction is
+ * played back in four seconds.
+ */
+const BURNER_TIME_CONSTANT_S = 1.5;
 
 /**
  * How far above `STEAMING_ABOVE_C` counts as fully going. Fifteen degrees,
@@ -241,8 +249,14 @@ export interface VesselBenchState {
   /** 0 while unmixed, sweeping to 1 as the reaction completes. */
   readonly reactionProgress: number;
   readonly reacting: boolean;
-  readonly limitingReagentId: string | null;
-  readonly temperatureC: number;
+  /** Null until the reagents are actually together — before that there is nothing to be limited. */
+  readonly limiting: LimitingReagentReport | null;
+  /**
+   * Null where there is no mixture to take the temperature of: a ribbon held
+   * in tongs is not a vessel, and a number in that box would be a reading of
+   * nothing.
+   */
+  readonly temperatureC: number | null;
 }
 
 function requireReaction(id: string): Reaction {
@@ -303,7 +317,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
   private reacting = false;
   private elapsedS = 0;
   private targetExtentMol = 0;
-  private limitingReagentId: string | null = null;
+  private limiting: LimitingReagentReport | null = null;
 
   /** Grains already spawned per precipitating substance, so we top up rather than re-spawn. */
   private readonly precipitateSpawned = new Map<string, number>();
@@ -502,6 +516,16 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     return this.config.holder === 'tongs';
   }
 
+  /**
+   * The hottest this mixture will get — the burner's level plus whatever the
+   * reaction itself gives out. Known before it is mixed, which is what lets
+   * the bench decide up front whether a thermometer belongs in it at all.
+   */
+  private get peakTemperatureC(): number {
+    const rise = (this.reaction.effects ?? []).reduce((sum, e) => (e.type === 'tempDelta' ? sum + Math.max(0, e.celsius) : sum), 0);
+    return Math.max(ROOM_TEMPERATURE_C, this.reaction.runsAtC ?? ROOM_TEMPERATURE_C) + rise;
+  }
+
   /** What the reaction will not go without, if anything. */
   get requiredCondition(): string | null {
     return this.reaction.requires ?? null;
@@ -557,14 +581,24 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
       id: 'temperature',
       label: 'Temperature',
       unit: '°C',
-      format: (v: number) => v.toFixed(1),
+      // Rounded to whole degrees once it is past what a laboratory thermometer
+      // could resolve, rather than claiming a tenth of a degree at red heat.
+      format: (v: number | null) => (v === null ? 'Not measured' : Math.abs(v) >= 200 ? `≈${v.toFixed(0)}` : v.toFixed(1)),
       read: (state) => state.temperatureC,
     });
     this.probes.register({
       id: 'limitingReagent',
       label: 'Limiting reagent',
-      format: (id: string | null) => (id ? (SUBSTANCES[id]?.name ?? id) : 'Not yet mixed'),
-      read: (state) => state.limitingReagentId,
+      // "Neither" is a real answer and the commonest one here: most of these
+      // activities are written to be mixed in the ratio the equation asks for,
+      // and then nothing limits anything. See `Vessel.limitingReagentOf`.
+      format: (report: LimitingReagentReport | null) => {
+        if (!report) return 'Not yet mixed';
+        if (report.kind === 'stoichiometric') return 'Neither — exactly stoichiometric';
+        if (report.kind === 'nothingToReact') return 'Nothing to react';
+        return SUBSTANCES[report.substanceId]?.name ?? report.substanceId;
+      },
+      read: (state) => state.limiting,
     });
     this.probes.register({
       id: 'reactionProgress',
@@ -615,7 +649,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
    */
   private beginReaction(): void {
     this.targetExtentMol = this.vessel.maxExtentOf(this.reaction);
-    this.limitingReagentId = this.vessel.limitingReagentOf(this.reaction);
+    this.limiting = this.vessel.limitingReagentOf(this.reaction);
     this.reacting = this.targetExtentMol > 0;
     this.elapsedS = 0;
   }
@@ -881,7 +915,34 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
    * pretending otherwise would be the same overstatement in the other
    * direction.
    */
+  /**
+   * The burner's contribution to the mixture's temperature.
+   *
+   * Without this, every reaction run over a flame would report the room
+   * temperature it started at — the one temperature it is certainly not at,
+   * since being far above room temperature is the whole reason it goes. The
+   * level comes from the reaction (`runsAtC`), because it is a property of the
+   * chemistry: lead nitrate crackles apart at 470 °C and ferrous sulphate
+   * needs red heat, and the burner is simply turned up until it gets there.
+   *
+   * The flame is drawn from the moment the action is pressed and stays lit, so
+   * the heating follows the same rule.
+   */
+  private driveHeating(dt: number): void {
+    const target = this.reaction.runsAtC;
+    if (target === undefined || !this.mixed) return;
+    this.vessel.approachTemperature(target, dt, BURNER_TIME_CONSTANT_S);
+  }
+
   private emitSteam(dt: number): void {
+    // Steam is a liquid boiling off, so it needs a liquid to boil. A dry solid
+    // roasting in a tube gives off whatever the reaction makes — brown
+    // nitrogen dioxide, the choking oxides of sulphur — and those are emitted
+    // as the gases they are, by `emitGas`. Where a decomposition does release
+    // water it leaves as vapour and condenses on the cooler glass, which is
+    // `condensatePool`'s job. A white plume on top of all that would be
+    // inventing a boiling liquid that is not in the tube.
+    if (this.isDry) return;
     const over = this.vessel.temperatureC - STEAMING_ABOVE_C;
     if (over <= 0) return;
     const heat = Math.min(1, over / FULLY_HOT_MARGIN_C);
@@ -905,9 +966,8 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
       this.steamCarry -= 1;
     }
 
-    // And, where there is a liquid to rise through, bubbles inside it. A dry
-    // solid has none: there is nothing for them to be bubbles *in*.
-    if (this.isDry) return;
+    // And bubbles rising through the body of the liquid, which by here is
+    // guaranteed to be there.
     const floor = floorY(this.config.vesselKind);
     const surface = this.surfaceY();
     this.heatBubbleCarry += heat * HEAT_BUBBLES_PER_SECOND * dt;
@@ -1019,6 +1079,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
       // shades of the same solid.
       this.recolourPrecipitate();
     }
+    this.driveHeating(dt);
     this.emitSteam(dt);
 
     const kind = this.config.vesselKind;
@@ -1070,8 +1131,8 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
       extentMol: this.vessel.reactedExtentMol,
       reactionProgress: this.progress,
       reacting: this.reacting,
-      limitingReagentId: this.limitingReagentId,
-      temperatureC: this.vessel.temperatureC,
+      limiting: this.limiting,
+      temperatureC: this.inTongs ? null : this.vessel.temperatureC,
     };
   }
 
@@ -1098,7 +1159,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     this.pouredSoFarMol = 0;
     this.initialSolidMol = 0;
     this.clockS = 0;
-    this.limitingReagentId = null;
+    this.limiting = null;
     this.premixSignature = '';
     this.syncPremixVessel();
   }
@@ -1127,9 +1188,24 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
       const what = added?.reagent.label.toLowerCase() ?? 'reagent';
       return `${this.reaction.name} — ${added?.mode === 'drop' ? 'dropping' : 'pouring'} the ${what} in.`;
     }
-    const limiting = state.limitingReagentId ? (SUBSTANCES[state.limitingReagentId]?.name ?? state.limitingReagentId) : 'neither reagent';
     if (state.reacting) return `Reacting: ${this.reaction.name}, ${(state.reactionProgress * 100).toFixed(0)}% complete.`;
-    return `Reaction complete: ${this.reaction.name}, limited by ${limiting}.`;
+    return `Reaction complete: ${this.reaction.name}, ${this.limitDescription(state.limiting)}.`;
+  }
+
+  /** How the finished reaction ended: run out of something, or run out of both together. */
+  private limitDescription(report: LimitingReagentReport | null): string {
+    if (!report) return 'nothing mixed';
+    switch (report.kind) {
+      // Not a hedge — it is the answer. Mixed in the ratio the equation calls
+      // for, both reagents are used up together and there is nothing left of
+      // either, so there is no limiting reagent to name.
+      case 'stoichiometric':
+        return 'with both reagents exactly used up — the mixture was stoichiometric';
+      case 'nothingToReact':
+        return 'with nothing to react';
+      default:
+        return `limited by ${SUBSTANCES[report.substanceId]?.name ?? report.substanceId}`;
+    }
   }
 
   /** Caption for the on-diagram label, chosen from the reaction's declared effects. */
@@ -1306,6 +1382,12 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     if (this.inTongs) return [];
     const { x, top, bottom, minC, maxC } = THERMOMETER;
     const temperature = this.vessel.temperatureC;
+    // Nor into anything that would destroy it. A laboratory thermometer stops
+    // at about 110 °C; you do not put one in a tube at red heat or in a
+    // thermit crucible, you know the temperature from what the reaction is.
+    // Drawing a column pinned at the top of the scale would be showing an
+    // instrument reading a value it cannot reach. The readout still reports it.
+    if (this.peakTemperatureC > maxC) return [];
     const fraction = Math.max(0, Math.min(1, (temperature - minC) / (maxC - minC)));
     const columnTop = bottom - (bottom - top) * fraction;
 
