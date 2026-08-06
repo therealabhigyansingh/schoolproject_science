@@ -114,14 +114,37 @@ export function onlyWhere(predicate: (particle: Particle) => boolean, behaviour:
   };
 }
 
-/** Selects particles spawned with a given `tag`. */
-export function tagged(tag: string): (particle: Particle) => boolean {
-  return (particle) => particle.tag === tag;
+/**
+ * Selects particles spawned with any of the given tags.
+ *
+ * Variadic because one force often applies to several kinds at once — steam,
+ * evolved gas and the bubbles of a hot liquid all rise, and they are separate
+ * tags only because they end their lives differently.
+ */
+export function tagged(...tags: readonly string[]): (particle: Particle) => boolean {
+  return (particle) => tags.includes(particle.tag);
 }
 
-/** Selects particles *not* spawned with a given `tag`. */
-export function notTagged(tag: string): (particle: Particle) => boolean {
-  return (particle) => particle.tag !== tag;
+/** Selects particles spawned with none of the given tags. */
+export function notTagged(...tags: readonly string[]): (particle: Particle) => boolean {
+  return (particle) => !tags.includes(particle.tag);
+}
+
+/**
+ * Ends a rising particle's life the moment it reaches `y`.
+ *
+ * A bubble does not leave the liquid — it reaches the surface and bursts, which
+ * is instantaneous, so there is nothing to fade. Without this a rising bubble
+ * either sails on out of the vessel or piles up against whatever ceiling is
+ * confining it, and both read as gas escaping rather than as a bubble popping.
+ */
+export function burstAbove(y: number): Behaviour {
+  return {
+    name: 'burstAbove',
+    apply(p) {
+      if (p.y <= y) p.alive = false;
+    },
+  };
 }
 
 /** Integrates position from the (already behaviour-modified) velocity. Always run this LAST in a behaviour list. */

@@ -28,6 +28,8 @@ export interface RefractionBenchState {
   readonly incidenceDeg: number;
   readonly refractedDeg: number | null;
   readonly criticalDeg: number | null;
+  /** Angle the ray finally leaves the glass at, measured from that face's normal. */
+  readonly emergenceDeg: number | null;
   readonly deviationDeg: number;
   readonly lateralShift: number;
   readonly totallyInternallyReflected: boolean;
@@ -160,6 +162,15 @@ const RECOMBINATION_PIVOT = vec2(150, 118);
  */
 const RECOMBINATION_GAP = 116;
 
+/**
+ * How far past the second prism the colours are drawn closing into one beam.
+ *
+ * Far enough that the whole fan is seen narrowing forwards; short enough that
+ * the white beam still has most of the stage to run along. See `mergePoint`
+ * for why the convergence is drawn at all.
+ */
+const RECOMBINATION_MERGE_RUN = 52;
+
 /** Refractive index of the glass averaged over the spectrum — what it does to white light overall. */
 function meanSpectrumIndex(cauchy: { readonly a: number; readonly b: number }): number {
   return SPECTRUM.reduce((total, colour) => total + cauchyIndex(colour.wavelengthNm, cauchy.a, cauchy.b), 0) / SPECTRUM.length;
@@ -211,8 +222,17 @@ const SLAB_ENTRY = vec2(205, 104);
 /** Radius of the drawn raindrop. */
 const DROP_RADIUS = 88;
 
-/** The denser medium of the flat-interface scene: everything below the boundary. */
-const INTERFACE_VERTICES: Vec2[] = [vec2(20, 150), vec2(500, 150), vec2(500, 292), vec2(20, 292)];
+/**
+ * The denser medium of the flat-interface scene: a half-space, everything
+ * below the boundary.
+ *
+ * Not a rectangle. A totally internally reflected ray has to go back down into
+ * the water and stay there; given a rectangle it would reflect off the surface
+ * and then refract straight out through the bottom of the tank, which is a
+ * quite different picture.
+ */
+const INTERFACE_SURFACE_Y = 150;
+const INTERFACE_BODY = { point: vec2(0, INTERFACE_SURFACE_Y), normal: vec2(0, -1) } as const;
 
 /**
  * Walks back from a point on the glass to wherever the incoming ray crosses the
@@ -270,6 +290,13 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
       read: (state) => state.criticalDeg,
     });
     this.probes.register({
+      id: 'emergence',
+      label: 'Angle of emergence',
+      unit: '°',
+      format: (v: number | null) => (v === null ? 'no emergent ray' : v.toFixed(1)),
+      read: (state) => state.emergenceDeg,
+    });
+    this.probes.register({
       id: 'deviation',
       label: 'Angle of deviation',
       unit: '°',
@@ -278,7 +305,7 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
     });
     this.probes.register({
       id: 'lateralShift',
-      label: 'Lateral shift',
+      label: 'Lateral displacement',
       format: (v: number) => v.toFixed(1),
       read: (state) => state.lateralShift,
     });
@@ -368,7 +395,7 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
     switch (scene) {
       case 'interface':
       case 'apparent-depth':
-        return [{ vertices: INTERFACE_VERTICES, refractiveIndex }];
+        return [{ halfPlane: INTERFACE_BODY, refractiveIndex }];
       case 'slab':
         return [{ vertices: SLAB_VERTICES, refractiveIndex }];
       case 'raindrop':
@@ -399,15 +426,13 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
     const scene = this.config.scene;
 
     if (scene === 'interface' || scene === 'apparent-depth') {
-      const hit = vec2(CENTRE.x, 150);
-      if (this.fromDenser) {
-        // Travelling up out of the glass: normal is vertical, so the ray makes
-        // `i` with it on the way up.
-        const direction = vec2(Math.sin(i), -Math.cos(i));
-        return { origin: vec2(hit.x - direction.x * 150, hit.y - direction.y * 150), direction };
-      }
-      const direction = vec2(Math.sin(i), Math.cos(i));
-      return { origin: vec2(hit.x - direction.x * 170, hit.y - direction.y * 170), direction };
+      const hit = vec2(CENTRE.x, INTERFACE_SURFACE_Y);
+      // The boundary is horizontal, so its normal is vertical and `i` is the
+      // ray's tilt from vertical. Sent from inside, the ray travels *up* out of
+      // the glass and starts below the surface — which is the only way to show
+      // a critical angle at all.
+      const direction = this.fromDenser ? vec2(Math.sin(i), -Math.cos(i)) : vec2(Math.sin(i), Math.cos(i));
+      return { origin: backOffToStage(hit, direction), direction };
     }
 
     if (scene === 'raindrop') {
@@ -487,6 +512,7 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
       incidenceDeg: this.incidenceDeg,
       refractedDeg: refracted === null ? null : (refracted * 180) / Math.PI,
       criticalDeg: critical === null ? null : (critical * 180) / Math.PI,
+      emergenceDeg: primary?.emergenceRad == null ? null : (primary.emergenceRad * 180) / Math.PI,
       deviationDeg: primary ? (primary.deviationRad * 180) / Math.PI : 0,
       lateralShift: primary?.lateralShift ?? 0,
       totallyInternallyReflected: refracted === null,
@@ -660,6 +686,122 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
         fill: 'var(--text-tertiary)',
         textAnchor: 'start',
       },
+      // Naming the reflected ray, so it is read as the demonstration rather
+      // than as the beam having bounced off something by accident.
+      ...(scene === 'interface' && this.fromDenser && this.getState().totallyInternallyReflected
+        ? ([
+            {
+              type: 'text',
+              id: 'tir-label',
+              x: CENTRE.x + 40,
+              y: INTERFACE_SURFACE_Y + 26,
+              text: 'all of it reflected back in',
+              fontSize: 11,
+              fill: 'var(--sci-light-ray)',
+              textAnchor: 'start',
+            },
+          ] as SceneNode[])
+        : []),
+    ];
+  }
+
+  /**
+   * The measured quantities of Activity 9.11, drawn on the slab itself.
+   *
+   * A number in a side panel does not tell a student *what* was measured. The
+   * two normals say the angles are taken from the perpendicular to each face;
+   * the dashed line is where the ray would have gone had the glass not been
+   * there, so the gap between it and the emergent ray is the lateral
+   * displacement — a length you can see, not just read.
+   */
+  private slabAnnotations(): SceneNode[] {
+    if (this.config.scene !== 'slab') return [];
+    const trace = this.tracedRays()[0]?.trace;
+    const entry = trace?.points[1];
+    const exit = trace?.points[trace.points.length - 2];
+    if (!trace || !entry || !exit || !trace.exitDirection || trace.points.length < 4) return [];
+
+    const { direction } = this.incidentRay();
+    const emergent = trace.exitDirection;
+
+    // Both faces are vertical (see SLAB_VERTICES), so both normals are
+    // horizontal — the same line the angles of incidence and emergence are
+    // measured from.
+    const normal = (id: string, at: Vec2, text: string): SceneNode[] => [
+      {
+        type: 'line',
+        id,
+        x1: at.x - 42,
+        y1: at.y,
+        x2: at.x + 42,
+        y2: at.y,
+        stroke: NORMAL_STROKE,
+        strokeWidth: 1.2,
+        strokeDasharray: '5 4',
+        label: 'The normal to this face. Both angles at this surface are measured from it.',
+      },
+      { type: 'text', id: `${id}-text`, x: at.x - 46, y: at.y - 5, text, fontSize: 10, fill: 'var(--text-tertiary)', textAnchor: 'end' },
+    ];
+
+    // Where the ray would have arrived with no glass in the way.
+    const run = REFRACTION_STAGE.viewBoxWidth + 40 - entry.x;
+    const undeviatedEnd = vec2(entry.x + direction.x * run, entry.y + direction.y * run);
+
+    // The displacement is the perpendicular gap between the emergent ray and
+    // that line, and it is the same wherever along the ray it is measured.
+    const marked = vec2(exit.x + emergent.x * 86, exit.y + emergent.y * 86);
+    const along = (marked.x - entry.x) * direction.x + (marked.y - entry.y) * direction.y;
+    const foot = vec2(entry.x + direction.x * along, entry.y + direction.y * along);
+    const shift = trace.lateralShift;
+
+    return [
+      ...normal('slab-normal-entry', entry, 'normal'),
+      ...normal('slab-normal-exit', exit, 'normal'),
+      {
+        type: 'line',
+        id: 'slab-undeviated',
+        x1: entry.x,
+        y1: entry.y,
+        x2: undeviatedEnd.x,
+        y2: undeviatedEnd.y,
+        stroke: 'var(--sci-light-ray)',
+        strokeWidth: 1.2,
+        strokeDasharray: '6 5',
+        opacity: 0.5,
+        label: 'Where the ray would have gone if the slab were not there. The emergent ray runs parallel to it, which is the whole result.',
+      },
+      // Below a couple of units there is nothing to point at, and a marker of
+      // zero length pinned under the ray reads as a defect rather than as a
+      // result. A ray along the normal is not displaced at all, and the readout
+      // says so.
+      ...(shift > 2
+        ? ([
+            {
+              type: 'line',
+              id: 'slab-shift-marker',
+              x1: foot.x,
+              y1: foot.y,
+              x2: marked.x,
+              y2: marked.y,
+              stroke: 'var(--sci-positive-charge)',
+              strokeWidth: 2,
+              label: `Lateral displacement: ${shift.toFixed(1)} units. The emergent ray is parallel to the incident ray but pushed sideways by this much.`,
+            },
+            {
+              type: 'text',
+              id: 'slab-shift-label',
+              x: Math.min(marked.x + 10, REFRACTION_STAGE.viewBoxWidth - 112),
+              y: (foot.y + marked.y) / 2 + 4,
+              text: 'lateral displacement',
+              fontSize: 10,
+              fill: 'var(--text-secondary)',
+              textAnchor: 'start',
+            },
+          ] as SceneNode[])
+        : []),
+      { type: 'text', id: 'slab-angle-i', x: entry.x - 12, y: entry.y - 12, text: 'i', fontSize: 12, fontWeight: 700, fill: 'var(--text-secondary)', textAnchor: 'middle' },
+      { type: 'text', id: 'slab-angle-r', x: entry.x + 16, y: entry.y + 16, text: 'r', fontSize: 12, fontWeight: 700, fill: 'var(--text-secondary)', textAnchor: 'middle' },
+      { type: 'text', id: 'slab-angle-e', x: exit.x + 16, y: exit.y - 10, text: 'e', fontSize: 12, fontWeight: 700, fill: 'var(--text-secondary)', textAnchor: 'middle' },
     ];
   }
 
@@ -707,13 +849,22 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
   }
 
   /**
-   * Where the colours come back together, and which way the recombined beam
-   * goes: the average of the seven exit points and exit directions.
+   * Where the colours are drawn coming back together, and which way the
+   * recombined beam goes.
    *
-   * Averaging is drawing a superposition, not hiding a spread — every colour
-   * leaves the second prism parallel to the light that went in and within
-   * about a unit of every other, and `deviation` reads 0.00° for each of them
-   * separately.
+   * Every colour leaves the second prism travelling parallel to the light that
+   * went in — that part is exact, and `deviation` reads 0.00° for each of them
+   * separately. What they do *not* do, traced as seven infinitely thin rays, is
+   * meet at a point: they leave spread out along the exit face, so a literal
+   * drawing is seven parallel lines, which is a spectrum rather than white
+   * light.
+   *
+   * Real recombination works because the beam has width. Each colour emerges as
+   * a band, the bands overlap, and the overlap is white — which is what
+   * Newton saw and what the textbook figure draws as a convergence. Closing the
+   * fan onto one point a short way past the glass is that figure: it says the
+   * colours are back on top of one another from here on, which is true of the
+   * apparatus even though it is not true of a single ray.
    */
   private mergePoint(traces: readonly { trace: TracedRay }[]): { point: Vec2; heading: Vec2 } | null {
     const exits = traces
@@ -722,9 +873,15 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
     if (exits.length === 0) return null;
 
     const mean = (pick: (e: { point: Vec2; direction: Vec2 }) => number) => exits.reduce((sum, e) => sum + pick(e), 0) / exits.length;
+    const centre = vec2(mean((e) => e.point.x), mean((e) => e.point.y));
+    const heading = normalize(vec2(mean((e) => e.direction.x), mean((e) => e.direction.y)));
+    // Ahead of the glass, not level with it. Merging at the mean exit point
+    // would send the upper colours downwards and the lower ones up to reach it,
+    // so the fan would be seen closing backwards onto the face of the prism
+    // instead of narrowing as the light travels on.
     return {
-      point: vec2(mean((e) => e.point.x), mean((e) => e.point.y)),
-      heading: normalize(vec2(mean((e) => e.direction.x), mean((e) => e.direction.y))),
+      point: vec2(centre.x + heading.x * RECOMBINATION_MERGE_RUN, centre.y + heading.y * RECOMBINATION_MERGE_RUN),
+      heading,
     };
   }
 
@@ -781,6 +938,7 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
     const trimTail = this.config.scene === 'recombination';
 
     const colourNames = SPECTRUM.map((c) => c.name);
+    const reflectedBack = this.config.scene === 'interface' && this.getState().totallyInternallyReflected;
     // Where the white beam picks up, so the colours can be drawn *into* it.
     const merge = trimTail ? this.mergePoint(traces) : null;
 
@@ -802,7 +960,9 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
         strokeWidth: this.disperses ? 1.8 : 2.2,
         label: this.disperses
           ? `The ${colourNames[index] ?? 'coloured'} ray. Every colour follows the same law — they differ only in refractive index, and so in how far they are bent.`
-          : 'The light ray. It bends towards the normal on entering the denser medium and away from it on leaving.',
+          : reflectedBack
+            ? 'Past the critical angle Snell’s law has no solution, so there is no refracted ray at all: every bit of the light is reflected back into the denser medium, at the same angle it arrived.'
+            : 'The light ray. It bends towards the normal on entering the denser medium and away from it on leaving.',
       };
     });
 
@@ -810,7 +970,7 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
 
     return [
       group('refraction-body', this.bodyArtwork()),
-      group('refraction-normal', this.normalLine()),
+      group('refraction-normal', [...this.normalLine(), ...this.slabAnnotations()]),
       group('refraction-white', this.whiteBeams(traces)),
       group('refraction-rays', rays),
       group('refraction-coin', this.coinArtwork()),

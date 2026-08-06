@@ -47,6 +47,9 @@ export function EyeBenchView({ config }: EyeBenchViewProps) {
           <Readout label="Focus misses the retina by" value={sim.probes.getFormatted('focusError') ?? '—'} unit="mm" />
           <Readout label="Power needed" value={sim.probes.getFormatted('requiredPower') ?? '—'} unit="D" />
           <Readout label="Power available" value={sim.probes.getFormatted('availablePower') ?? '—'} unit="D" />
+          {/* How hard the ciliary muscles are working — the number behind the
+              lens visibly changing shape on the diagram. */}
+          <Readout label="Accommodation in use" value={sim.probes.getFormatted('accommodation') ?? '—'} unit="D" />
         </Panel>
       </div>
     </div>

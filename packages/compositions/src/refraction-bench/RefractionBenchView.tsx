@@ -17,9 +17,12 @@ function readoutsFor(scene: RefractionBenchConfig['scene']): { id: string; label
         { id: 'critical', label: 'Critical angle', unit: '°' },
       ];
     case 'slab':
+      // All four of Activity 9.11's measurements: i is on the slider, and
+      // r, e and the displacement are what the activity asks you to find.
       return [
-        { id: 'refracted', label: 'Angle of refraction', unit: '°' },
-        { id: 'lateralShift', label: 'Lateral shift' },
+        { id: 'refracted', label: 'Angle of refraction (r)', unit: '°' },
+        { id: 'emergence', label: 'Angle of emergence (e)', unit: '°' },
+        { id: 'lateralShift', label: 'Lateral displacement' },
         { id: 'deviation', label: 'Net deviation', unit: '°' },
       ];
     case 'apparent-depth':
@@ -28,9 +31,11 @@ function readoutsFor(scene: RefractionBenchConfig['scene']): { id: string; label
         { id: 'refracted', label: 'Angle of refraction', unit: '°' },
       ];
     default:
+      // A prism's deviation is D = i + e − A, so `e` is worth having beside it.
       return [
-        { id: 'deviation', label: 'Angle of deviation', unit: '°' },
-        { id: 'refracted', label: 'Angle of refraction', unit: '°' },
+        { id: 'deviation', label: 'Angle of deviation (D)', unit: '°' },
+        { id: 'refracted', label: 'Angle of refraction (r)', unit: '°' },
+        { id: 'emergence', label: 'Angle of emergence (e)', unit: '°' },
       ];
   }
 }

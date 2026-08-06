@@ -1,6 +1,6 @@
 import { Prng } from '@sci/core-math';
 import { describe, expect, it } from 'vitest';
-import { brownianJitter, confineBox, drag, fadeOut, gravity, integrate, settleFloor } from './behaviours.js';
+import { brownianJitter, burstAbove, confineBox, drag, fadeOut, gravity, integrate, notTagged, onlyWhere, settleFloor, tagged } from './behaviours.js';
 import { ParticleSystem } from './ParticleSystem.js';
 
 describe('ParticleSystem determinism', () => {
@@ -111,5 +111,43 @@ describe('fadeOut', () => {
     const p = spawnMortal(system, 1);
     for (let i = 0; i < 59; i++) system.step(1 / 60, [fadeOut(0.4)]);
     expect(p.opacity).toBeLessThan(0.05);
+  });
+});
+
+describe('bursting and tag filtering', () => {
+  it('ends a rising particle at the surface instead of letting it sail on', () => {
+    const system = new ParticleSystem(new Prng(1));
+    system.spawn({ x: 0, y: 100, vy: -60, r: 2, fill: '#fff', tag: 'bubble' });
+    const behaviours = [integrate, onlyWhere(tagged('bubble'), burstAbove(50))];
+
+    for (let i = 0; i < 30; i++) system.step(1 / 60, behaviours);
+    expect(system.count).toBe(1);
+    expect((system.all()[0] as { y: number }).y).toBeGreaterThan(50);
+
+    for (let i = 0; i < 60; i++) system.step(1 / 60, behaviours);
+    expect(system.count).toBe(0); // burst at the surface, not still climbing
+  });
+
+  it('leaves particles the burst does not apply to alone', () => {
+    const system = new ParticleSystem(new Prng(1));
+    system.spawn({ x: 0, y: 100, vy: -60, r: 2, fill: '#fff', tag: 'bubble' });
+    system.spawn({ x: 0, y: 100, vy: -60, r: 2, fill: '#fff', tag: 'steam' });
+    const behaviours = [integrate, onlyWhere(tagged('bubble'), burstAbove(50))];
+    for (let i = 0; i < 120; i++) system.step(1 / 60, behaviours);
+
+    expect(system.count).toBe(1);
+    expect((system.all()[0] as { tag: string }).tag).toBe('steam');
+  });
+
+  it('selects on any of several tags, so one force can drive two kinds', () => {
+    const rises = tagged('bubble', 'steam');
+    const sinks = notTagged('bubble', 'steam');
+    const of = (tag: string) => ({ tag }) as Parameters<typeof rises>[0];
+
+    expect(rises(of('bubble'))).toBe(true);
+    expect(rises(of('steam'))).toBe(true);
+    expect(rises(of('grain'))).toBe(false);
+    expect(sinks(of('grain'))).toBe(true);
+    expect(sinks(of('steam'))).toBe(false);
   });
 });

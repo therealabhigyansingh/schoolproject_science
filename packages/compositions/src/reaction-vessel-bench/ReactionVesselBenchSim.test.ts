@@ -1,5 +1,5 @@
 import { hexToLab } from '@sci/core-math';
-import { floorY } from './geometry.js';
+import { floorY, liquidSurfaceY } from './geometry.js';
 import { describe, expect, it } from 'vitest';
 import { ReactionVesselBenchSim } from './ReactionVesselBenchSim.js';
 import type { ReactionVesselBenchConfig } from './config.js';
@@ -872,5 +872,101 @@ describe('ReactionVesselBenchSim — a ribbon burning in tongs', () => {
     const spread = Math.max(...layer.particles.map((p) => p.x)) - Math.min(...layer.particles.map((p) => p.x));
     // Wider than the mouth of a test tube, which is what "in the open air" means.
     expect(spread).toBeGreaterThan(40);
+  });
+});
+
+describe('ReactionVesselBenchSim — a hot mixture bubbles inside the liquid', () => {
+  const SURFACE = liquidSurfaceY('beaker', 0.55);
+  const FLOOR = floorY('beaker');
+
+  const particles = (sim: ReactionVesselBenchSim) =>
+    (sim.getScene(0).find((n) => n.id === 'reaction-particles') as { particles: readonly { x: number; y: number; r: number }[] }).particles;
+
+  const slaking = () =>
+    new ReactionVesselBenchSim({
+      id: 'test-hot',
+      title: 'Slaking quicklime',
+      reactionId: 'quicklimeSlaking',
+      vesselKind: 'beaker',
+      reactionDurationS: 2,
+      reagents: [
+        { substanceId: 'calciumOxide', label: 'Quicklime', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'water', label: 'Water', min: 0.2, max: 2, default: 1.4 },
+      ],
+    } as ReactionVesselBenchConfig);
+
+  it('sends bubbles up through the body of the liquid once it is hot', () => {
+    const sim = slaking();
+    sim.mix();
+    run(sim, 4);
+
+    expect(sim.probes.getLatest<number>('temperature')).toBeGreaterThan(45);
+    const inLiquid = particles(sim).filter((p) => p.y >= SURFACE && p.y <= FLOOR);
+    expect(inLiquid.length).toBeGreaterThan(2);
+  });
+
+  it('bursts them at the surface instead of letting them stream out of the beaker', () => {
+    const sim = slaking();
+    sim.mix();
+    // Every bubble spawned in the first second is gone from the liquid a
+    // moment later, rather than piling up somewhere above it.
+    run(sim, 6);
+    const above = particles(sim).filter((p) => p.y < SURFACE);
+    // What is above the surface is steam, which is much larger than a bubble.
+    for (const p of above) expect(p.r).toBeGreaterThan(2.6);
+  });
+
+  it('stays completely still for a reaction that only warms by a few degrees', () => {
+    // Neutralisation reaches 28 °C. Bubbling there would say a gas is coming
+    // off, which is the one thing that entry has to show is *not* happening.
+    const sim = new ReactionVesselBenchSim({
+      id: 'test-warm',
+      title: 'Neutralisation',
+      reactionId: 'neutralisationHclNaoh',
+      vesselKind: 'beaker',
+      reactionDurationS: 1,
+      reagents: [
+        { substanceId: 'hydrochloricAcid', label: 'Acid', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'sodiumHydroxide', label: 'Base', min: 0.2, max: 2, default: 1 },
+      ],
+    } as ReactionVesselBenchConfig);
+    sim.mix();
+    run(sim, 5);
+    expect(sim.probes.getLatest<number>('temperature')).toBeLessThan(45);
+    expect(particleCount(sim)).toBe(0);
+  });
+
+  it('gives a dry solid no bubbles, since there is nothing for them to be in', () => {
+    const sim = new ReactionVesselBenchSim({
+      id: 'test-dry-hot',
+      title: 'Burning magnesium',
+      reactionId: 'magnesiumBurning',
+      vesselKind: 'beaker',
+      holder: 'tongs',
+      reactionDurationS: 2,
+      reagents: [
+        { substanceId: 'magnesium', label: 'Magnesium', min: 0.2, max: 2, default: 2 },
+        { substanceId: 'oxygen', label: 'Oxygen', min: 0.2, max: 2, default: 2 },
+      ],
+    } as ReactionVesselBenchConfig);
+    sim.mix();
+    run(sim, 4);
+    // Plenty hot, and plenty of fumes — but none of them below a liquid
+    // surface, because there is no liquid.
+    expect(sim.probes.getLatest<number>('temperature')).toBeGreaterThan(45);
+    expect(particles(sim).filter((p) => p.y > SURFACE + 20)).toHaveLength(0);
+  });
+
+  it('bubbles harder the hotter it gets', () => {
+    const counts = [0.6, 1.4].map((water) => {
+      const sim = slaking();
+      sim.params.set('calciumOxide', water);
+      sim.params.set('water', water * 1.4);
+      sim.mix();
+      run(sim, 4);
+      return { t: sim.probes.getLatest<number>('temperature') as number, n: particles(sim).length };
+    });
+    expect((counts[1] as { t: number }).t).toBeGreaterThan((counts[0] as { t: number }).t);
+    expect((counts[1] as { n: number }).n).toBeGreaterThan((counts[0] as { n: number }).n);
   });
 });

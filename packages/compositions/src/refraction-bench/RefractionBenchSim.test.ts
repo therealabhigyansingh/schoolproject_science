@@ -503,3 +503,172 @@ describe('RefractionBenchSim — raindrop (P-22)', () => {
     }
   });
 });
+
+describe('RefractionBenchSim — total internal reflection is actually drawn', () => {
+  const fromInside = (incidence: number, n: number) => {
+    const sim = make('interface', {
+      incidence: { min: 0, max: 85, default: incidence },
+      refractiveIndex: { min: 1.1, max: 2.5, default: n },
+      allowRayFromDenser: true,
+    });
+    sim.params.set('fromDenser', true);
+    sim.step(DT);
+    return sim;
+  };
+
+  const path = (sim: RefractionBenchSim) => rayPolylines(sim)[0]?.points as readonly (readonly [number, number])[];
+  const normalGroup = (sim: RefractionBenchSim) =>
+    (sim.getScene(0).find((n) => n.id === 'refraction-normal') as { children: readonly { id: string }[] }).children.map((c) => c.id);
+
+  it('turns the light back down into the glass past the critical angle', () => {
+    // n = 1.1 puts the critical angle at 65.4 degrees, inside the slider range.
+    const sim = fromInside(85, 1.1);
+    expect(sim.probes.getFormatted('refracted')).toBe('total internal reflection');
+
+    const points = path(sim);
+    const [origin, surface, end] = points as [readonly [number, number], readonly [number, number], readonly [number, number]];
+    // Arrives from below, meets the boundary, and goes back below it.
+    expect(origin[1]).toBeGreaterThan(surface[1]);
+    expect(surface[1]).toBeCloseTo(150, 6);
+    expect(end[1]).toBeGreaterThan(surface[1]);
+  });
+
+  it('lets it out just below the critical angle, so the slider crosses a real threshold', () => {
+    const out = fromInside(60, 1.1);
+    expect(out.probes.getFormatted('refracted')).not.toBe('total internal reflection');
+    const points = path(out);
+    const surface = points[1] as readonly [number, number];
+    const end = points[points.length - 1] as readonly [number, number];
+    expect(end[1]).toBeLessThan(surface[1]); // escaped upwards into the air
+
+    expect(fromInside(70, 1.1).probes.getFormatted('refracted')).toBe('total internal reflection');
+  });
+
+  it('names the reflected ray rather than leaving it unexplained', () => {
+    expect(normalGroup(fromInside(85, 1.1))).toContain('tir-label');
+    expect(normalGroup(fromInside(60, 1.1))).not.toContain('tir-label');
+  });
+
+  it('still sends a ray from the air down into the glass when asked to', () => {
+    const sim = make('interface', { allowRayFromDenser: true });
+    sim.step(DT);
+    const points = path(sim);
+    const surface = points[1] as readonly [number, number];
+    const end = points[points.length - 1] as readonly [number, number];
+    expect(surface[1]).toBeCloseTo(150, 6);
+    expect(end[1]).toBeGreaterThan(surface[1]);
+  });
+});
+
+describe('RefractionBenchSim — the slab reports and shows what Activity 9.11 measures', () => {
+  const slab = (incidence: number) => {
+    const sim = make('slab', { incidence: { min: 0, max: 70, default: incidence } });
+    sim.step(DT);
+    return sim;
+  };
+
+  const annotations = (sim: RefractionBenchSim) =>
+    (sim.getScene(0).find((n) => n.id === 'refraction-normal') as {
+      children: readonly { id: string; x1?: number; y1?: number; x2?: number; y2?: number }[];
+    }).children;
+
+  it('emerges at exactly the angle it went in at', () => {
+    // The two faces are parallel, so the second refraction undoes the first.
+    for (const i of [20, 40, 70]) {
+      expect(Number(slab(i).probes.getFormatted('emergence'))).toBeCloseTo(i, 3);
+    }
+  });
+
+  it('bends towards the normal inside the glass, so r is always less than i', () => {
+    for (const i of [20, 40, 70]) {
+      expect(Number(slab(i).probes.getFormatted('refracted'))).toBeLessThan(i);
+    }
+  });
+
+  it('draws a displacement marker exactly as long as the displacement it reports', () => {
+    for (const i of [20, 40, 70]) {
+      const sim = slab(i);
+      const marker = annotations(sim).find((a) => a.id === 'slab-shift-marker') as { x1: number; y1: number; x2: number; y2: number };
+      const drawn = Math.hypot(marker.x2 - marker.x1, marker.y2 - marker.y1);
+      expect(drawn).toBeCloseTo(Number(sim.probes.getFormatted('lateralShift')), 1);
+    }
+  });
+
+  it('marks nothing for a ray along the normal, which is not displaced at all', () => {
+    const sim = slab(0);
+    expect(Number(sim.probes.getFormatted('lateralShift'))).toBeCloseTo(0, 6);
+    expect(annotations(sim).map((a) => a.id)).not.toContain('slab-shift-marker');
+    // The normals are still drawn: the angles are still measured from them.
+    expect(annotations(sim).map((a) => a.id)).toContain('slab-normal-entry');
+  });
+
+  it('displaces more the more steeply the light strikes', () => {
+    const shifts = [10, 30, 50, 70].map((i) => Number(slab(i).probes.getFormatted('lateralShift')));
+    for (let i = 1; i < shifts.length; i++) expect(shifts[i] as number).toBeGreaterThan(shifts[i - 1] as number);
+  });
+});
+
+describe('RefractionBenchSim — a prism, measured', () => {
+  it('obeys D = i + e - A at every setting the slider allows', () => {
+    for (const i of [15, 35, 60]) {
+      for (const apex of [25, 40, 55]) {
+        const sim = make('prism', { incidence: { min: 5, max: 75, default: i }, apexAngle: { min: 20, max: 60, default: apex } });
+        sim.step(DT);
+        const e = Number(sim.probes.getFormatted('emergence'));
+        if (!Number.isFinite(e)) continue; // trapped inside; nothing emerges
+
+        // D = i + e − A describes a ray that goes in one refracting face and
+        // out the other. Widen the prism enough and it cannot escape the second
+        // face at all — it is totally internally reflected and leaves through
+        // the base instead, which the entry's own key points warn about. That
+        // is a different path, with an extra bend in it, and the relation does
+        // not apply to it.
+        const bends = rayPolylines(sim)[0]?.points.length as number;
+        if (bends > 4) continue;
+
+        // And it needs a signed e. The two agree while the ray inside the glass
+        // stays on the near side of the second face's normal, which is r < A —
+        // the ordinary case, and the only one the syllabus draws. A wide angle
+        // onto a narrow prism carries it past, and then the emergent ray tips
+        // back the other way while the protractor still reads a positive angle.
+        if (Number(sim.probes.getFormatted('refracted')) >= apex) continue;
+
+        expect(Number(sim.probes.getFormatted('deviation'))).toBeCloseTo(i + e - apex, 1);
+      }
+    }
+  });
+});
+
+describe('RefractionBenchSim — the spectrum closes forwards', () => {
+  it('runs every colour on into one shared point, none of them backwards', () => {
+    for (const i of [15, 30, 45, 60]) {
+      const sim = make('recombination', { incidence: { min: 15, max: 60, default: i }, apexAngle: { min: 20, max: 44, default: 40 } });
+      const rays = rayPolylines(sim);
+      const ends = rays.map((r) => r.points[r.points.length - 1] as readonly [number, number]);
+
+      // One merge point, shared by all seven.
+      expect(new Set(ends.map((p) => `${p[0]},${p[1]}`)).size).toBe(1);
+
+      for (const ray of rays) {
+        const exit = ray.points[ray.points.length - 2] as readonly [number, number];
+        const merge = ray.points[ray.points.length - 1] as readonly [number, number];
+        // Downstream of the glass. Merging at the mean exit point instead sends
+        // the upper colours down and the lower ones up to reach it, so the fan
+        // is seen closing onto the face of the prism rather than past it.
+        expect(merge[0]).toBeGreaterThan(exit[0]);
+      }
+    }
+  });
+
+  it('starts the white beam at that same point', () => {
+    const sim = make('recombination', { incidence: { min: 15, max: 60, default: 25 }, apexAngle: { min: 20, max: 44, default: 40 } });
+    const white = sim.getScene(0).find((n) => n.id === 'refraction-white') as {
+      children: readonly { id: string; points?: readonly (readonly [number, number])[] }[];
+    };
+    const emergent = white.children.find((c) => c.id === 'white-emergent-core')?.points as readonly (readonly [number, number])[];
+    const merge = rayPolylines(sim)[0]?.points.slice(-1)[0] as readonly [number, number];
+
+    expect(emergent[0]?.[0]).toBeCloseTo(merge[0], 6);
+    expect(emergent[0]?.[1]).toBeCloseTo(merge[1], 6);
+  });
+});

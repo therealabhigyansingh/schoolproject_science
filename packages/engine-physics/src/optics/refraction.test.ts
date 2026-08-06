@@ -379,3 +379,100 @@ describe('traceRayThroughBodies — several pieces of glass in a row', () => {
     expect(traced.deviationRad).toBe(0);
   });
 });
+
+describe('total internal reflection at a single boundary', () => {
+  // The one arrangement that shows a critical angle: light already inside the
+  // denser medium, meeting the surface from below (NCERT §9.3.3). The medium is
+  // a half-plane, so a reflected ray has no second face to slip out of.
+  const water = { halfPlane: { point: vec2(0, 0), normal: vec2(0, -1) }, refractiveIndex: 1.33 };
+  const fromBelow = (incidenceDeg: number) => {
+    const i = deg(incidenceDeg);
+    const direction = vec2(Math.sin(i), -Math.cos(i));
+    return traceRayThroughBody(vec2(-Math.sin(i) * 100, Math.cos(i) * 100), direction, water, { rayLength: 100 });
+  };
+
+  it('lets light out below the critical angle, heading away from the normal', () => {
+    const critical = ((criticalAngle(1.33, REFRACTIVE_INDEX.air) as number) * 180) / Math.PI;
+    expect(critical).toBeCloseTo(48.8, 1);
+
+    const trace = fromBelow(critical - 10);
+    expect(trace.exitDirection).not.toBeNull();
+    // Still travelling upwards, out of the water.
+    expect((trace.exitDirection as { y: number }).y).toBeLessThan(0);
+    // Away from the normal: refraction into a rarer medium bends it over.
+    expect(((trace.emergenceRad as number) * 180) / Math.PI).toBeGreaterThan(critical - 10);
+  });
+
+  it('reflects all of it back down past the critical angle', () => {
+    const critical = ((criticalAngle(1.33, REFRACTIVE_INDEX.air) as number) * 180) / Math.PI;
+    const trace = fromBelow(critical + 10);
+
+    expect(trace.exitDirection).toBeNull(); // no refracted ray at all
+    expect(trace.internalReflections).toBe(1);
+
+    // The reflected ray is drawn, and it goes back down into the water.
+    const [origin, surface, end] = trace.points as [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }];
+    expect(trace.points).toHaveLength(3);
+    expect(surface.y).toBeCloseTo(0, 6);
+    expect(origin.y).toBeGreaterThan(0);
+    expect(end.y).toBeGreaterThan(0);
+
+    // Angle of reflection equals angle of incidence, so the two legs make equal
+    // angles with the vertical.
+    const inAngle = Math.atan2(surface.x - origin.x, origin.y - surface.y);
+    const outAngle = Math.atan2(end.x - surface.x, end.y - surface.y);
+    expect(outAngle).toBeCloseTo(inAngle, 6);
+  });
+
+  it('sends a ray that starts outside straight on down into the medium', () => {
+    const trace = traceRayThroughBody(vec2(0, -100), vec2(Math.sin(deg(40)), Math.cos(deg(40))), water, { rayLength: 100 });
+    const entry = trace.points[1] as { x: number; y: number };
+    const end = trace.points[trace.points.length - 1] as { x: number; y: number };
+    expect(end.y).toBeGreaterThan(0);
+    // Bent towards the normal on the way in.
+    const refracted = Math.atan2(end.x - entry.x, end.y - entry.y);
+    expect((refracted * 180) / Math.PI).toBeLessThan(40);
+  });
+});
+
+describe('angle of emergence', () => {
+  it('equals the angle of incidence for a parallel-sided slab', () => {
+    // Both faces vertical, so both normals are horizontal.
+    const slab = { vertices: [vec2(0, -50), vec2(40, -50), vec2(40, 50), vec2(0, 50)], refractiveIndex: 1.52 };
+    for (const i of [10, 30, 50, 70]) {
+      const direction = vec2(Math.cos(deg(i)), Math.sin(deg(i)));
+      const trace = traceRayThroughBody(vec2(-40 * Math.cos(deg(i)) - 10, -40 * Math.sin(deg(i)) - 30), direction, slab, { rayLength: 60 });
+      expect(((trace.emergenceRad as number) * 180) / Math.PI).toBeCloseTo(i, 4);
+    }
+  });
+
+  it('is null where the ray never got out', () => {
+    const water = { halfPlane: { point: vec2(0, 0), normal: vec2(0, -1) }, refractiveIndex: 1.33 };
+    const i = deg(70); // well past water's 48.8°
+    const trace = traceRayThroughBody(vec2(-100, 100), vec2(Math.sin(i), -Math.cos(i)), water, { rayLength: 100 });
+    expect(trace.emergenceRad).toBeNull();
+  });
+
+  it('satisfies D = i + e − A for a prism, which is the point of measuring it', () => {
+    const apex = deg(40);
+    // An isoceles prism standing on its base, entered on the left-hand face.
+    // 100 tall, so a half-base of 100·tan(A/2) makes the apex angle exactly A.
+    const half = 100 * Math.tan(apex / 2);
+    const prism = { vertices: [vec2(0, -50), vec2(half, 50), vec2(-half, 50)], refractiveIndex: 1.52 };
+
+    // Aim at the middle of the entry face, at a known angle to *its* normal.
+    const entry = vec2(-half / 2, 0);
+    for (const i of [30, 40, 55]) {
+      // The entry face's inward normal lies A/2 *below* the horizontal, so a
+      // ray at A/2 − i from the horizontal meets it at i.
+      const heading = apex / 2 - deg(i);
+      const direction = vec2(Math.cos(heading), Math.sin(heading));
+      const trace = traceRayThroughBody(vec2(entry.x - direction.x * 80, entry.y - direction.y * 80), direction, prism, { rayLength: 80 });
+
+      const e = ((trace.emergenceRad as number) * 180) / Math.PI;
+      const d = (trace.deviationRad * 180) / Math.PI;
+      expect(d).toBeCloseTo(i + e - 40, 4);
+      expect(d).toBeCloseTo((prismDeviation(deg(i), deg(e), apex) * 180) / Math.PI, 4);
+    }
+  });
+});

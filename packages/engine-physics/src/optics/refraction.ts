@@ -161,6 +161,19 @@ export interface RefractiveBody {
    * leave in directions a facet-width apart instead of a fraction of a degree.
    */
   readonly circle?: { readonly centre: Vec2; readonly radius: number };
+  /**
+   * A body with a single flat surface and no other side: everything on the far
+   * side of the plane through `point` from `normal` is the medium. Takes
+   * precedence over both of the above.
+   *
+   * This is what "the water" is in a picture of a boundary between two media
+   * (NCERT §9.3.2). A ray that is totally internally reflected there goes back
+   * down into the water and stays there — there is no second face for it to
+   * escape through. Standing in for that with a large rectangle instead gives a
+   * ray that reflects off the surface and then quietly refracts out through the
+   * bottom of the picture, which is a different demonstration.
+   */
+  readonly halfPlane?: { readonly point: Vec2; readonly normal: Vec2 };
   readonly refractiveIndex: number;
   /** Index of the medium outside the body. Air unless stated. */
   readonly outsideIndex?: number;
@@ -184,6 +197,20 @@ export interface TracedRay {
    * and the deviation is zero.
    */
   readonly lateralShift: number;
+  /**
+   * Angle between the emergent ray and the normal of the last surface it
+   * crossed — the angle of emergence, `e` in `D = i + e − A`. Null where the
+   * ray never got out.
+   *
+   * A magnitude, which is what a protractor against the emergent ray reads.
+   * `D = i + e − A` needs a *signed* `e`, and the two agree over the whole
+   * ordinary range of a prism — but not once the ray is refracted so far
+   * inside the glass that it crosses the second face's normal (`r₁ > A`, which
+   * takes a wide angle onto a narrow prism). There the emergent ray tips back
+   * the other way, `e` is negative in the formula, and the measured angle is
+   * still the positive number reported here.
+   */
+  readonly emergenceRad: number | null;
 }
 
 interface SurfaceHit {
@@ -218,8 +245,18 @@ function nearestCircleHit(origin: Vec2, direction: Vec2, centre: Vec2, radius: n
   return { point, normal: vec2((point.x - centre.x) / radius, (point.y - centre.y) / radius), distance: t };
 }
 
+/** Nearest crossing of an infinite plane strictly ahead of `origin`. */
+function nearestPlaneHit(origin: Vec2, direction: Vec2, on: Vec2, normal: Vec2): SurfaceHit | null {
+  const denominator = direction.x * normal.x + direction.y * normal.y;
+  if (Math.abs(denominator) < 1e-12) return null; // running parallel to the surface
+  const t = ((on.x - origin.x) * normal.x + (on.y - origin.y) * normal.y) / denominator;
+  if (t <= SURFACE_EPSILON) return null;
+  return { point: vec2(origin.x + direction.x * t, origin.y + direction.y * t), normal, distance: t };
+}
+
 /** Nearest surface crossing strictly ahead of `origin`, or null if the ray misses the body. */
 function nearestHit(origin: Vec2, direction: Vec2, body: RefractiveBody): SurfaceHit | null {
+  if (body.halfPlane) return nearestPlaneHit(origin, direction, body.halfPlane.point, body.halfPlane.normal);
   if (body.circle) return nearestCircleHit(origin, direction, body.circle.centre, body.circle.radius);
   const vertices = body.vertices ?? [];
 
@@ -245,6 +282,45 @@ function nearestHit(origin: Vec2, direction: Vec2, body: RefractiveBody): Surfac
   return best;
 }
 
+/**
+ * Whether a point is inside the medium.
+ *
+ * Needed because a ray does not always start outside the glass. Total internal
+ * reflection can only be shown by sending light *out* of a denser medium, so
+ * the ray begins in the water and meets the surface from below (NCERT §9.3.3).
+ * A tracer that assumes every ray enters from outside refracts that first
+ * crossing the wrong way round — air into glass instead of glass into air —
+ * which always has a solution, so the light is quietly let out at every angle
+ * and there is no critical angle to find.
+ */
+function containsPoint(body: RefractiveBody, point: Vec2): boolean {
+  if (body.halfPlane) {
+    const { point: on, normal } = body.halfPlane;
+    return (point.x - on.x) * normal.x + (point.y - on.y) * normal.y < -SURFACE_EPSILON;
+  }
+  if (body.circle) {
+    const dx = point.x - body.circle.centre.x;
+    const dy = point.y - body.circle.centre.y;
+    return dx * dx + dy * dy < body.circle.radius * body.circle.radius;
+  }
+
+  // Convex, so "inside" is "on the same side of every edge". Testing the sign
+  // of the cross product rather than the outward normal keeps this independent
+  // of which way round the vertices are wound.
+  const vertices = body.vertices ?? [];
+  let sign = 0;
+  for (let i = 0; i < vertices.length; i++) {
+    const a = vertices[i] as Vec2;
+    const b = vertices[(i + 1) % vertices.length] as Vec2;
+    const cross = (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
+    if (Math.abs(cross) < 1e-9) continue; // on the edge's line; says nothing
+    const side = cross > 0 ? 1 : -1;
+    if (sign === 0) sign = side;
+    else if (side !== sign) return false;
+  }
+  return vertices.length > 0 && sign !== 0;
+}
+
 export interface RayTraceOptions {
   /** How far the ray runs before and after the body. */
   readonly rayLength?: number;
@@ -265,6 +341,11 @@ export interface RayTraceOptions {
    * internally" before leaving.
    */
   readonly internalReflectionsBeforeExit?: number;
+}
+
+/** Angle between a ray and a surface normal, always taken as the acute one. */
+function angleFromNormal(direction: Vec2, normal: Vec2): number {
+  return Math.acos(Math.min(1, Math.abs(direction.x * normal.x + direction.y * normal.y)));
 }
 
 /**
@@ -305,35 +386,52 @@ export function traceRayThroughBody(origin: Vec2, direction: Vec2, body: Refract
   const incidentDirection = normalize(direction);
   const points: Vec2[] = [origin];
 
-  const entry = nearestHit(origin, incidentDirection, body);
-  if (!entry) {
-    // Misses the body entirely: a straight line, no deviation, no shift.
-    points.push(vec2(origin.x + incidentDirection.x * rayLength, origin.y + incidentDirection.y * rayLength));
-    return { points, exitDirection: incidentDirection, internalReflections: 0, deviationRad: 0, lateralShift: 0 };
+  let current = origin;
+  let heading = incidentDirection;
+
+  // A ray that starts inside the glass is already travelling in it: there is no
+  // entry surface to refract at, and the first crossing it meets is a way out.
+  if (!containsPoint(body, origin)) {
+    const entry = nearestHit(origin, incidentDirection, body);
+    if (!entry) {
+      // Misses the body entirely: a straight line, no deviation, no shift.
+      points.push(vec2(origin.x + incidentDirection.x * rayLength, origin.y + incidentDirection.y * rayLength));
+      return { points, exitDirection: incidentDirection, internalReflections: 0, deviationRad: 0, lateralShift: 0, emergenceRad: null };
+    }
+
+    points.push(entry.point);
+    const refracted = refractDirection(incidentDirection, entry.normal, outside, inside);
+    if (!refracted) {
+      // Cannot happen entering a denser medium, but a body may be specified as
+      // rarer than its surroundings; reflect off the face instead of vanishing.
+      const bounced = reflectDirection(incidentDirection, entry.normal);
+      points.push(vec2(entry.point.x + bounced.x * rayLength, entry.point.y + bounced.y * rayLength));
+      return { points, exitDirection: bounced, internalReflections: 0, deviationRad: 0, lateralShift: 0, emergenceRad: null };
+    }
+    current = entry.point;
+    heading = refracted;
   }
 
-  points.push(entry.point);
-  let heading = refractDirection(incidentDirection, entry.normal, outside, inside);
-  if (!heading) {
-    // Cannot happen entering a denser medium, but a body may be specified as
-    // rarer than its surroundings; reflect off the face instead of vanishing.
-    heading = reflectDirection(incidentDirection, entry.normal);
-    points.push(vec2(entry.point.x + heading.x * rayLength, entry.point.y + heading.y * rayLength));
-    return { points, exitDirection: heading, internalReflections: 0, deviationRad: 0, lateralShift: 0 };
-  }
-
-  let current = entry.point;
   let internalReflections = 0;
   let exitDirection: Vec2 | null = null;
+  let exitNormal: Vec2 | null = null;
 
   for (let i = 0; i <= maxBounces; i++) {
     const hit = nearestHit(current, heading, body);
-    if (!hit) break; // numerically escaped the body; stop rather than loop
+    if (!hit) {
+      // No further surface ahead, so the ray runs on inside the medium. That is
+      // the ordinary fate of a totally internally reflected ray at a single
+      // boundary — a half-plane has only the one face — and drawing it is the
+      // whole demonstration, so the path gets a tail even though it never left.
+      points.push(vec2(current.x + heading.x * rayLength, current.y + heading.y * rayLength));
+      break;
+    }
 
     points.push(hit.point);
     const out = internalReflections < forcedReflections ? null : refractDirection(heading, hit.normal, inside, outside);
     if (out) {
       exitDirection = out;
+      exitNormal = hit.normal;
       points.push(vec2(hit.point.x + out.x * rayLength, hit.point.y + out.y * rayLength));
       break;
     }
@@ -342,9 +440,9 @@ export function traceRayThroughBody(origin: Vec2, direction: Vec2, body: Refract
     current = hit.point;
   }
 
-  if (!exitDirection) {
-    // Ran out of bounces still inside; end the path at the last surface.
-    return { points, exitDirection: null, internalReflections, deviationRad: 0, lateralShift: 0 };
+  if (!exitDirection || !exitNormal) {
+    // Ran out of bounces, or ran on forever inside: no emergent ray to measure.
+    return { points, exitDirection: null, internalReflections, deviationRad: 0, lateralShift: 0, emergenceRad: null };
   }
 
   const emergentStart = points[points.length - 2] as Vec2;
@@ -352,6 +450,7 @@ export function traceRayThroughBody(origin: Vec2, direction: Vec2, body: Refract
     points,
     exitDirection,
     internalReflections,
+    emergenceRad: angleFromNormal(exitDirection, exitNormal),
     ...emergentMetrics(origin, incidentDirection, emergentStart, exitDirection),
   };
 }
@@ -382,6 +481,7 @@ export function traceRayThroughBodies(
   let from = origin;
   let heading = incidentDirection;
   let internalReflections = 0;
+  let emergenceRad: number | null = null;
 
   for (const body of bodies) {
     // Each leg is traced with a short tail: it is discarded when the ray goes
@@ -394,13 +494,16 @@ export function traceRayThroughBodies(
     if (!leg.exitDirection) {
       // Trapped inside: the path ends where the ray gave up.
       points.push(...leg.points.slice(1));
-      return { points, exitDirection: null, internalReflections, deviationRad: 0, lateralShift: 0 };
+      return { points, exitDirection: null, internalReflections, deviationRad: 0, lateralShift: 0, emergenceRad: null };
     }
 
     // Everything except the origin (already present) and the tail.
     points.push(...leg.points.slice(1, -1));
     from = leg.points[leg.points.length - 2] as Vec2;
     heading = leg.exitDirection;
+    // The angle of emergence is the one at the last piece of glass the light
+    // actually leaves, so each leg that the ray gets through overwrites it.
+    emergenceRad = leg.emergenceRad;
   }
 
   points.push(vec2(from.x + heading.x * rayLength, from.y + heading.y * rayLength));
@@ -409,6 +512,7 @@ export function traceRayThroughBodies(
     points,
     exitDirection: heading,
     internalReflections,
+    emergenceRad,
     ...emergentMetrics(origin, incidentDirection, from, heading),
   };
 }

@@ -282,13 +282,16 @@ export class RayOpticsBenchSim extends SimulationEngine<ParamSchema, RayOpticsBe
               // The glass itself, under the symbol. Opaque rather than tinted:
               // a lens you can see the rays *through* reads as a coloured
               // region rather than as an object in the beam.
+              //
+              // Unstroked, so the shape of the glass reads as glass. An outline
+              // in the same colour as the lens symbol competes with it — the
+              // symbol is the thing the ray construction is drawn against, and
+              // there should only be one set of lines claiming to be the lens.
               {
                 type: 'path' as const,
                 id: 'element-lens-body',
                 d: lensBodyPath(curveType ?? 'convex'),
-                fill: 'var(--sci-glass, #cfe3f7)',
-                stroke: 'var(--brand-500)',
-                strokeWidth: 1.5,
+                fill: 'var(--sci-glass)',
                 label: describeElement,
               },
               ...lensSymbolPaths(curveType ?? 'convex').map((d, i) => ({

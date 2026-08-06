@@ -2,6 +2,7 @@ import { type LabColor, ensureLightnessSeparation, hexToLab, labToHex, mixLab } 
 import {
   ParticleSystem,
   brownianJitter,
+  burstAbove,
   confineBox,
   drag,
   fadeOut,
@@ -61,24 +62,49 @@ const GAS_BUBBLES_PER_MOL_SECOND = 16;
 const BUOYANT = 'buoyant';
 
 /**
- * Above this temperature the mixture is hot enough for water to steam off it
- * visibly. Below it the reaction is warm but nothing is coming off, so the
- * thermometer is the only honest sign of what is happening.
+ * Above this temperature the mixture is hot enough to show it: bubbles of air
+ * driven out of solution rising through the liquid, and steam coming off the
+ * top. Below it the reaction is warm but nothing is visibly happening, so the
+ * thermometer is the only honest sign — a rise of three degrees does not steam,
+ * and pretending it does would be the same overstatement the other way.
  *
- * Steam and not bubbles: bubbles in this template mean a gas *product*, and
- * the whole point of the neutralisation entry is that nothing fizzes there.
- * Borrowing the bubble vocabulary for heat would teach the opposite.
+ * These bubbles are deliberately unlike the bubbles of an evolved gas. They
+ * start in the body of the liquid rather than at the solid, they are pale and
+ * small, and they burst at the surface instead of streaming out of the vessel.
+ * The distinction matters: bubbling in this template otherwise means a gas
+ * *product*, and the neutralisation entry turns on nothing fizzing there. It
+ * never gets near this temperature, so nothing does.
  */
 const STEAMING_ABOVE_C = 45;
 
-/** Wisps of steam per second at full boil. */
-const STEAM_PER_SECOND = 14;
+/**
+ * How far above `STEAMING_ABOVE_C` counts as fully going. Fifteen degrees,
+ * because that is the range the syllabus's exothermic reactions actually live
+ * in: slaking quicklime settles at 53 °C and Plaster of Paris a little under
+ * that. Normalising over a boiling-point-sized span instead left every one of
+ * them at a fifth of the emission rate — technically ordered correctly, and
+ * uniformly too sparse to read as anything.
+ */
+const FULLY_HOT_MARGIN_C = 15;
+
+/** Wisps of steam per second, at that. */
+const STEAM_PER_SECOND = 11;
+
+/** And bubbles rising through the liquid. */
+const HEAT_BUBBLES_PER_SECOND = 30;
+
+/** Particle tag for those bubbles, which burst at the surface rather than leaving it. */
+const HEAT_BUBBLE = 'heat-bubble';
 
 /** Height at which a sample held in tongs sits, in the top of the burner flame. */
 const SAMPLE_Y = 150;
 
-/** Where the thermometer stands, and the range its column spans. */
-const THERMOMETER = { x: 46, top: 70, bottom: 250, minC: 15, maxC: 105 };
+/**
+ * Where the thermometer stands, and the range its column spans. Hard against
+ * the left edge, to keep it and its reading well clear of the vessel — the
+ * beaker's wall is at x = 90.
+ */
+const THERMOMETER = { x: 24, top: 70, bottom: 250, minC: 15, maxC: 105 };
 
 /**
  * Net upward acceleration on a bubble, in scene units per second squared.
@@ -171,8 +197,9 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
   private gasCarry = 0;
   /** The same carry, for dissolving-product specks. */
   private dissolvingCarry = 0;
-  /** And for steam. */
+  /** And for steam, and for the bubbles rising through a hot liquid. */
   private steamCarry = 0;
+  private heatBubbleCarry = 0;
   /** Seconds left of the lit splint held at the mouth for the pop test. */
   private splintS = 0;
   /** Whether the last pop test found hydrogen there to burn. */
@@ -280,6 +307,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     this.gasCarry = 0;
     this.dissolvingCarry = 0;
     this.steamCarry = 0;
+    this.heatBubbleCarry = 0;
     this.splintS = 0;
     this.popped = false;
     this.particles.clear();
@@ -504,12 +532,12 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
   private emitSteam(dt: number): void {
     const over = this.vessel.temperatureC - STEAMING_ABOVE_C;
     if (over <= 0) return;
-
-    this.steamCarry += Math.min(1, over / 40) * STEAM_PER_SECOND * dt;
-    if (this.steamCarry < 1) return;
+    const heat = Math.min(1, over / FULLY_HOT_MARGIN_C);
 
     const bounds = innerBounds(this.config.vesselKind);
     const from = this.sampleY();
+
+    this.steamCarry += heat * STEAM_PER_SECOND * dt;
     while (this.steamCarry >= 1) {
       this.particles.spawn({
         x: this.rng.range(bounds.minX, bounds.maxX),
@@ -523,6 +551,31 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
         lifetime: this.rng.range(1.4, 2.4),
       });
       this.steamCarry -= 1;
+    }
+
+    // And, where there is a liquid to rise through, bubbles inside it. A dry
+    // solid has none: there is nothing for them to be bubbles *in*.
+    if (this.isDry) return;
+    const floor = floorY(this.config.vesselKind);
+    const surface = liquidSurfaceY(this.config.vesselKind, FILL_FRACTION);
+    this.heatBubbleCarry += heat * HEAT_BUBBLES_PER_SECOND * dt;
+    while (this.heatBubbleCarry >= 1) {
+      this.particles.spawn({
+        x: this.rng.range(bounds.minX, bounds.maxX),
+        // Started through the depth of the liquid rather than all off the
+        // floor, so they read as the whole body of it being hot.
+        y: this.rng.range(surface + 8, floor),
+        vx: this.rng.range(-3, 3),
+        vy: -this.rng.range(12, 30),
+        r: this.rng.range(1.2, 2.6),
+        fill: '#f2f7ff',
+        opacity: 0.7,
+        tag: HEAT_BUBBLE,
+        // A backstop only: `burstAbove` normally ends them at the surface
+        // first. This catches one that never gets there.
+        lifetime: this.rng.range(1.2, 2),
+      });
+      this.heatBubbleCarry -= 1;
     }
   }
 
@@ -575,21 +628,26 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     }
     this.emitSteam(dt);
 
-    const bounds = innerBounds(this.config.vesselKind);
-    const surfaceY = liquidSurfaceY(this.config.vesselKind, FILL_FRACTION);
-    const floor = floorY(this.config.vesselKind);
+    const kind = this.config.vesselKind;
+    const bounds = innerBounds(kind);
+    const surfaceY = liquidSurfaceY(kind, FILL_FRACTION);
+    const floor = floorY(kind);
     this.particles.step(dt, [
       // Bubbles are lighter than what they are in, so they go up. Everything
       // else — grains of precipitate, specks of dissolving salt — goes down.
       // Applying one gravity to both made a fizzing reaction produce bubbles
       // that climbed a few units and sank again.
-      onlyWhere(notTagged(BUOYANT), gravity(90)),
-      onlyWhere(tagged(BUOYANT), gravity(-BUOYANCY)),
+      onlyWhere(notTagged(BUOYANT, HEAT_BUBBLE), gravity(90)),
+      onlyWhere(tagged(BUOYANT, HEAT_BUBBLE), gravity(-BUOYANCY)),
       brownianJitter(4),
       drag(1.2),
       // A bubble that reaches the bottom has not settled there; it is on its
       // way up.
-      onlyWhere(notTagged(BUOYANT), settleFloor(floor, 3)),
+      onlyWhere(notTagged(BUOYANT, HEAT_BUBBLE), settleFloor(floor, 3)),
+      // Bubbles of a hot liquid burst at its surface. Only those: a gas being
+      // given off has to get out of the vessel, which is how it is collected
+      // and tested.
+      onlyWhere(tagged(HEAT_BUBBLE), burstAbove(surfaceY)),
       // Finite-lifetime particles (gas bubbles, dissolving specks) ramp out
       // instead of blinking away on the frame their age passes their lifetime.
       fadeOut(0.45),
@@ -601,7 +659,11 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
         // they spread across the stage instead of up a narrow tube.
         minX: this.inTongs ? 20 : bounds.minX,
         maxX: this.inTongs ? 300 : bounds.maxX,
-        minY: this.isDry ? -60 : surfaceY - 40,
+        // Anything rising through a liquid stops at the mouth of the vessel,
+        // not a short way above the surface. That is where a gas collects and
+        // where the splint is held for the pop test, and it gives the steam
+        // room to look like a plume instead of a layer under a lid.
+        minY: this.isDry ? -60 : vesselMouthY(kind),
         maxY: this.inTongs ? 300 : floor,
       }),
       integrate,
@@ -630,6 +692,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     this.gasCarry = 0;
     this.dissolvingCarry = 0;
     this.steamCarry = 0;
+    this.heatBubbleCarry = 0;
     this.splintS = 0;
     this.popped = false;
     this.limitingReagentId = null;

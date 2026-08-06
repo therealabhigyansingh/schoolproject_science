@@ -82,6 +82,17 @@ const RESOLVABLE_BLUR_ARCMIN = 2;
  */
 const FOCUS_ERROR_PX_PER_CM = 320;
 
+/**
+ * The drawn crystalline lens, relaxed and at full accommodation.
+ *
+ * Squeezing the lens is the mechanism the syllabus names, so it has to be
+ * visible: the ciliary muscles let the lens bulge, which makes it fatter
+ * front-to-back and a little shorter across, and a fatter lens is a stronger
+ * one. Drawing an unchanging ellipse leaves accommodation as something the
+ * readouts assert and the picture contradicts.
+ */
+const LENS_SHAPE = { relaxedRx: 8, squeezedRx: 15, relaxedRy: 31, squeezedRy: 26 };
+
 export interface EyeBenchState {
   readonly objectDistanceCm: number;
   readonly requiredPowerD: number;
@@ -94,6 +105,27 @@ export interface EyeBenchState {
   /** Diameter of the patch one point of the object spreads into on the retina, in millimetres. */
   readonly blurDiameterMm: number;
   readonly focused: boolean;
+  /** Power the eye's own lens is holding, spectacles excluded. */
+  readonly eyeLensPowerD: number;
+  /** How much of that is the ciliary muscle working, in dioptres above relaxed. */
+  readonly accommodationD: number;
+  /**
+   * That accommodation as a fraction of a *healthy young* eye's full range — 0
+   * relaxed, 1 as round as any lens gets.
+   *
+   * Against a healthy eye's range and not against this eye's own, because it
+   * decides how fat the lens is drawn and a stiff lens does not become a round
+   * one just by reaching its limit. Scaling by each eye's own range would draw
+   * the presbyopic lens fully bulged at the 1 D it can manage, which says the
+   * opposite of what presbyopia is.
+   */
+  readonly accommodationFraction: number;
+  /**
+   * True when the object is far enough away that the eye could not tell it from
+   * infinity — the extra power it would take to focus infinity instead is less
+   * than the eye can resolve.
+   */
+  readonly effectivelyInfinite: boolean;
 }
 
 function buildSchema(config: EyeBenchConfig): ParamSchema {
@@ -161,6 +193,13 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
       unit: 'D',
       format: (v: number) => v.toFixed(2),
       read: (state) => state.availablePowerD,
+    });
+    this.probes.register({
+      id: 'accommodation',
+      label: 'Accommodation in use',
+      unit: 'D',
+      format: (v: number) => v.toFixed(2),
+      read: (state) => state.accommodationD,
     });
     this.probes.register({
       id: 'focused',
@@ -231,6 +270,13 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
     const blurDiameterMm = PUPIL_DIAMETER_MM * Math.abs(defocus) * retinaM;
     const resolvableMm = (RESOLVABLE_BLUR_ARCMIN / 60) * (Math.PI / 180) * retinaM * 1000;
 
+    // The same tolerance expressed as power rather than as blur: the smallest
+    // change in lens power this eye could possibly notice, about a fifth of a
+    // dioptre. An object needs 1/u dioptres more than infinity does, so once
+    // 1/u falls below the tolerance the two are the same thing to this eye.
+    const resolvableD = resolvableMm / (PUPIL_DIAMETER_MM * retinaM);
+    const accommodation = eyePower - relaxed;
+
     return {
       objectDistanceCm: this.objectDistanceCm,
       requiredPowerD: requiredPower,
@@ -241,6 +287,10 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
       defocusD: defocus,
       blurDiameterMm,
       focused: blurDiameterMm <= resolvableMm,
+      eyeLensPowerD: eyePower,
+      accommodationD: accommodation,
+      accommodationFraction: Math.min(1, Math.max(0, accommodation / ACCOMMODATION_RANGE.normal)),
+      effectivelyInfinite: 1 / u <= resolvableD,
     };
   }
 
@@ -256,6 +306,17 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
   private anatomy(): SceneNode[] {
     if (this.config.showAnatomy === false) return [];
     const { lensX, centreY, radius, retinaX } = EYE;
+    const state = this.getState();
+    // A lens under strain is fatter and shorter; a relaxed one is thin and
+    // tall. Presbyopia has almost no range, so its lens barely moves — which
+    // is the defect, drawn.
+    const squeeze = state.accommodationFraction;
+    const lensRx = LENS_SHAPE.relaxedRx + squeeze * (LENS_SHAPE.squeezedRx - LENS_SHAPE.relaxedRx);
+    const lensRy = LENS_SHAPE.relaxedRy + squeeze * (LENS_SHAPE.squeezedRy - LENS_SHAPE.relaxedRy);
+    const lensNote =
+      state.accommodationD < 0.05
+        ? 'relaxed and at its thinnest — this is the shape that focuses distant objects'
+        : `squeezed by the ciliary muscles into ${state.accommodationD.toFixed(2)} D more power than relaxed, to focus something nearer`;
     const nodes: SceneNode[] = [
       {
         type: 'circle',
@@ -278,22 +339,45 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
         fill: 'none',
         label: 'Cornea — the transparent bulge at the front, where most of the bending of light actually happens.',
       },
-      // Crystalline lens.
+      // Crystalline lens, drawn at whatever shape it is currently held in.
       {
         type: 'ellipse',
         id: 'eye-lens',
         cx: lensX,
         cy: centreY,
-        rx: 9,
-        ry: 30,
+        rx: lensRx,
+        ry: lensRy,
         fill: 'var(--sci-glass)',
         stroke: 'var(--border-strong)',
         strokeWidth: 1.5,
-        label: 'Crystalline lens — fine-tunes the focus. The ciliary muscles squeeze it to make it more curved for near objects, which is accommodation.',
+        label: `Crystalline lens, ${lensNote}. Holding ${state.eyeLensPowerD.toFixed(2)} D altogether.`,
+      },
+      // Ciliary muscles, which pull the lens rounder. Drawn thicker as they work.
+      {
+        type: 'line',
+        id: 'eye-ciliary-top',
+        x1: lensX,
+        y1: centreY - lensRy - 2,
+        x2: lensX,
+        y2: centreY - LENS_SHAPE.relaxedRy - 9,
+        stroke: 'var(--sci-heat)',
+        strokeWidth: 2 + squeeze * 4,
+        label: 'Ciliary muscle. Tightening it lets the lens bulge, which raises its power — that is accommodation.',
+      },
+      {
+        type: 'line',
+        id: 'eye-ciliary-bottom',
+        x1: lensX,
+        y1: centreY + lensRy + 2,
+        x2: lensX,
+        y2: centreY + LENS_SHAPE.relaxedRy + 9,
+        stroke: 'var(--sci-heat)',
+        strokeWidth: 2 + squeeze * 4,
+        label: 'Ciliary muscle. Tightening it lets the lens bulge, which raises its power — that is accommodation.',
       },
       // Iris, above and below the pupil.
-      { type: 'line', id: 'eye-iris-top', x1: lensX - 4, y1: centreY - 44, x2: lensX - 4, y2: centreY - 30, stroke: 'var(--sci-conductor)', strokeWidth: 4, label: 'Iris — controls the size of the pupil, and so how much light gets in.' },
-      { type: 'line', id: 'eye-iris-bottom', x1: lensX - 4, y1: centreY + 30, x2: lensX - 4, y2: centreY + 44, stroke: 'var(--sci-conductor)', strokeWidth: 4, label: 'Iris — controls the size of the pupil, and so how much light gets in.' },
+      { type: 'line', id: 'eye-iris-top', x1: lensX - 4, y1: centreY - 46, x2: lensX - 4, y2: centreY - 32, stroke: 'var(--sci-conductor)', strokeWidth: 4, label: 'Iris — controls the size of the pupil, and so how much light gets in.' },
+      { type: 'line', id: 'eye-iris-bottom', x1: lensX - 4, y1: centreY + 32, x2: lensX - 4, y2: centreY + 46, stroke: 'var(--sci-conductor)', strokeWidth: 4, label: 'Iris — controls the size of the pupil, and so how much light gets in.' },
       // Retina: the back inner surface, and always in the same place.
       {
         type: 'path',
@@ -377,6 +461,26 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
         textAnchor: 'middle',
       },
     ];
+
+    // Once the object is far enough away, the eye cannot tell it from
+    // infinity — the difference in the power needed is smaller than the
+    // smallest difference this eye could notice. That is what "the far point of
+    // a normal eye is infinity" means in practice, and the top of the slider is
+    // where a class meets it.
+    if (state.effectivelyInfinite) {
+      nodes.push({
+        type: 'text',
+        id: 'object-infinity-note',
+        x: objectX,
+        y: centreY + 32,
+        text: '— as good as infinity',
+        fontSize: 10,
+        fill: 'var(--text-tertiary)',
+        textAnchor: 'middle',
+        label:
+          'Focusing something this far away takes within a fifth of a dioptre of what focusing infinity takes, and a fifth of a dioptre is below what the eye can resolve. So the rays arrive effectively parallel and the eye is at its far point.',
+      });
+    }
 
     // Where each ray crosses the retina, by running the post-lens direction on
     // to the retina plane. The two land either side of the image point, and

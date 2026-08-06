@@ -81,3 +81,34 @@ describe('RayOpticsBenchSim: lens (convex)', () => {
     expect(scene.some((n) => n.id === 'element')).toBe(true);
   });
 });
+
+describe('RayOpticsBenchSim: the lens is drawn as one object, not two', () => {
+  const config: RayOpticsBenchConfig = {
+    id: 'test-lens-drawing',
+    title: 'Convex lens',
+    elementKind: 'lens',
+    curveType: 'convex',
+    focalLength: { min: 5, max: 30, default: 15 },
+    objectDistance: { min: 5, max: 90, default: 30 },
+    objectHeight: { min: 2, max: 10, default: 4 },
+  };
+
+  const element = (sim: RayOpticsBenchSim) =>
+    (sim.getScene(0).find((n) => n.id === 'element') as { children: readonly { id: string; fill?: string; stroke?: string }[] }).children;
+
+  it('gives the glass a solid fill and no outline of its own', () => {
+    // The arrowed symbol on top is the thing the ray construction is drawn
+    // against. Outlining the body in the same colour puts a second set of lines
+    // over it that mean nothing.
+    const body = element(new RayOpticsBenchSim(config)).find((c) => c.id === 'element-lens-body') as { fill?: string; stroke?: string };
+    expect(body.fill).toBe('var(--sci-glass)');
+    expect(body.stroke).toBeUndefined();
+  });
+
+  it('still draws the symbol over it', () => {
+    const ids = element(new RayOpticsBenchSim(config)).map((c) => c.id);
+    expect(ids).toContain('element-lens-0');
+    // And the body comes first, so the symbol sits on top of it.
+    expect(ids.indexOf('element-lens-body')).toBeLessThan(ids.indexOf('element-lens-0'));
+  });
+});

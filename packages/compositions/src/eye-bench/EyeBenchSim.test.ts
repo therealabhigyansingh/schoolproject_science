@@ -392,3 +392,95 @@ describe('EyeBenchSim — scene', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
+
+describe('EyeBenchSim — the lens visibly changes shape as it accommodates', () => {
+  const lens = (sim: EyeBenchSim): { rx: number; ry: number } => {
+    const anatomy = sim.getScene(0).find((n) => n.id === 'eye-anatomy') as { children: readonly { id: string }[] };
+    return anatomy.children.find((c) => c.id === 'eye-lens') as unknown as { rx: number; ry: number };
+  };
+  const at = (condition: EyeCondition, distanceCm: number) => {
+    const sim = make(condition);
+    sim.params.set('objectDistance', distanceCm);
+    sim.step(DT);
+    return sim;
+  };
+
+  it('is thin and tall for a distant object, fat and short for a near one', () => {
+    const far = lens(at('normal', 600));
+    const near = lens(at('normal', 25));
+
+    // Squeezing the lens is what raises its power, so it has to bulge.
+    expect(near.rx).toBeGreaterThan(far.rx + 5);
+    // And roughly conserve its bulk, so it shortens as it fattens.
+    expect(near.ry).toBeLessThan(far.ry);
+  });
+
+  it('fattens steadily as the object comes closer, not in a jump at the end', () => {
+    const widths = [600, 200, 100, 50, 25].map((d) => lens(at('normal', d)).rx);
+    for (let i = 1; i < widths.length; i++) expect(widths[i] as number).toBeGreaterThan(widths[i - 1] as number);
+  });
+
+  it('holds a presbyopic lens back from ever getting as round as a healthy one', () => {
+    // The whole defect: the lens stiffens, so it cannot bulge. Drawing it fully
+    // rounded at the 1 D it manages would say the opposite.
+    const stiff = lens(at('presbyopia', 25));
+    const healthy = lens(at('normal', 25));
+    expect(stiff.rx).toBeLessThan(healthy.rx - 3);
+
+    // And it stops moving once its range is used up, even as the object nears.
+    expect(lens(at('presbyopia', 25)).rx).toBeCloseTo(lens(at('presbyopia', 50)).rx, 6);
+  });
+
+  it('shows a hypermetropic eye already straining to see into the distance', () => {
+    // Its relaxed lens is too weak even for infinity, so it accommodates for
+    // distance — which is why there is nothing left over for near work.
+    expect(at('hypermetropia', 600).probes.getLatest<number>('accommodation') as number).toBeGreaterThan(1.5);
+    expect(at('normal', 600).probes.getLatest<number>('accommodation') as number).toBeLessThan(0.25);
+  });
+
+  it('reports no accommodation at all when the lens is fully relaxed', () => {
+    const relaxed = at('normal', 600);
+    expect(relaxed.probes.getLatest<number>('accommodation') as number).toBeLessThan(0.2);
+    expect(lens(relaxed).rx).toBeLessThan(lens(at('normal', 100)).rx);
+  });
+});
+
+describe('EyeBenchSim — the far point', () => {
+  const noteShown = (sim: EyeBenchSim): boolean => {
+    const rays = sim.getScene(0).find((n) => n.id === 'eye-rays') as { children: readonly { id: string }[] };
+    return rays.children.some((c) => c.id === 'object-infinity-note');
+  };
+  const at = (distanceCm: number) => {
+    const sim = make('normal');
+    sim.params.set('objectDistance', distanceCm);
+    sim.step(DT);
+    return sim;
+  };
+
+  it('marks the far end of the slider as being as good as infinity', () => {
+    expect(noteShown(at(600))).toBe(true);
+  });
+
+  it('does not claim that of an object the eye can plainly tell from infinity', () => {
+    expect(noteShown(at(300))).toBe(false);
+    expect(noteShown(at(100))).toBe(false);
+    expect(noteShown(at(25))).toBe(false);
+  });
+
+  it('says it because the difference is below what the eye could resolve, not because 600 is special', () => {
+    // Focusing an object at u metres takes 1/u dioptres more than focusing
+    // infinity. The note appears exactly where that falls under the eye's own
+    // tolerance of about a fifth of a dioptre — around 5.2 m.
+    const boundary = [500, 510, 520, 530, 540].map((d) => noteShown(at(d)));
+    expect(boundary).toEqual([false, false, true, true, true]);
+  });
+
+  it('is a statement about the distance, so every eye agrees on it', () => {
+    for (const condition of ['normal', 'myopia', 'hypermetropia', 'presbyopia'] as EyeCondition[]) {
+      const sim = make(condition);
+      sim.params.set('objectDistance', 600);
+      sim.step(DT);
+      expect(noteShown(sim)).toBe(true);
+    }
+  });
+});
