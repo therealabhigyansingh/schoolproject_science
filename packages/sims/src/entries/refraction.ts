@@ -175,6 +175,7 @@ export const REFRACTION_ENTRIES: Record<string, SimRegistryEntry> = {
       keyPoints: [
         'The second prism is inverted, so it deviates every colour in the opposite direction to the first.',
         'Because it deviates violet most and red least — exactly as the first prism did — the spread is undone.',
+        'The colours close on each other inside the second prism and are back on top of one another before they reach its far face, so what leaves the glass is white light, not a spectrum that whitens later.',
         'The two prisms together act as a rectangular glass slab: the emergent white beam is parallel to the beam that went in, and the angle of deviation reads zero.',
         'If the prism were creating the colours, a second prism would spread them further, not recombine them.',
         'This is the experiment that established that white light is a mixture, rather than a pure colour of its own.',

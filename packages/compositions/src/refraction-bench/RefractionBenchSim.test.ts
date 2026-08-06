@@ -246,6 +246,20 @@ describe('RefractionBenchSim — dispersion (P-20, P-21)', () => {
   });
 });
 
+/** Whether a point lies within a triangle, by the sign of its three edge cross products. */
+function inTriangle(p: readonly [number, number], tri: readonly (readonly [number, number])[]): boolean {
+  let positive = false;
+  let negative = false;
+  for (let i = 0; i < 3; i++) {
+    const a = tri[i] as readonly [number, number];
+    const b = tri[(i + 1) % 3] as readonly [number, number];
+    const cross = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+    if (cross > 1e-9) positive = true;
+    if (cross < -1e-9) negative = true;
+  }
+  return !(positive && negative);
+}
+
 describe('RefractionBenchSim — recombination (P-21)', () => {
   const rangeOf = (sim: RefractionBenchSim, index: number) => {
     const values = rayPolylines(sim).map((r) => (r.points[index] as readonly [number, number])[1]);
@@ -284,17 +298,17 @@ describe('RefractionBenchSim — recombination (P-21)', () => {
   });
 
   it('carries every colour right through both prisms', () => {
-    // Five points: into the first prism, out of it, into the second, out of it,
-    // and on to the common point where the white beam picks up. Four would mean
-    // a colour never reached the second prism at all, which is what happens if
-    // the second is pinned to a fixed spot.
+    // Four points: into the first prism, out of it, into the second, and on to
+    // the point inside it where they all meet. Three would mean a colour never
+    // reached the second prism at all, which is what happens if the second is
+    // pinned to a fixed spot.
     const sim = make('recombination');
     for (const apex of [20, 32, 44]) {
       for (const incidence of [15, 35, 60]) {
         sim.params.set('apexAngle', apex);
         sim.params.set('incidence', incidence);
         sim.step(DT);
-        for (const ray of rayPolylines(sim)) expect(ray.points).toHaveLength(5);
+        for (const ray of rayPolylines(sim)) expect(ray.points).toHaveLength(4);
       }
     }
   });
@@ -318,6 +332,46 @@ describe('RefractionBenchSim — recombination (P-21)', () => {
     const beam = white.children.find((c) => c.id === 'white-emergent-core')?.points as readonly (readonly [number, number])[];
     expect((beam[0] as readonly [number, number])[0]).toBeCloseTo(first[0], 6);
     expect((beam[0] as readonly [number, number])[1]).toBeCloseTo(first[1], 6);
+  });
+
+  it('brings the colours together inside the second prism, not in the air past it', () => {
+    // The prism is what recombines them. All the bending happens as the light
+    // enters the glass, so the colours close on each other while they cross it
+    // and are back on top of one another before the far face — which is why
+    // white light is what leaves the prism. Meeting them beyond it would say a
+    // spectrum came out and turned white in mid-air on its own.
+    const sim = make('recombination');
+    for (const apex of [20, 32, 44]) {
+      for (const incidence of [20, 35, 55]) {
+        sim.params.set('apexAngle', apex);
+        sim.params.set('incidence', incidence);
+        sim.step(DT);
+
+        const second = (sim.getScene(0).find((n) => n.id === 'refraction-body') as { children: readonly { id: string; points?: readonly (readonly [number, number])[] }[] }).children.find(
+          (c) => c.id === 'body-outline-2',
+        )?.points as readonly (readonly [number, number])[];
+        const meet = rayPolylines(sim)[0]?.points.at(-1) as readonly [number, number];
+        expect(inTriangle(meet, second), `apex ${apex}, i ${incidence}`).toBe(true);
+      }
+    }
+  });
+
+  it('takes the white beam out through the glass rather than starting it at the surface', () => {
+    // Three points: where the colours met inside the prism, the exit face, and
+    // away. The kink at the middle one is the refraction on the way out.
+    const sim = make('recombination');
+    sim.step(DT);
+    const white = sim.getScene(0).find((n) => n.id === 'refraction-white') as {
+      children: readonly { id: string; points?: readonly (readonly [number, number])[] }[];
+    };
+    const beam = white.children.find((c) => c.id === 'white-emergent-core')?.points as readonly (readonly [number, number])[];
+    expect(beam).toHaveLength(3);
+
+    const second = (sim.getScene(0).find((n) => n.id === 'refraction-body') as { children: readonly { id: string; points?: readonly (readonly [number, number])[] }[] }).children.find(
+      (c) => c.id === 'body-outline-2',
+    )?.points as readonly (readonly [number, number])[];
+    expect(inTriangle(beam[0] as readonly [number, number], second)).toBe(true);
+    expect(inTriangle(beam[2] as readonly [number, number], second)).toBe(false);
   });
 });
 
