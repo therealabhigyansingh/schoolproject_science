@@ -333,6 +333,7 @@ export const REACTIONS: Record<string, Reaction> = {
     ],
     effects: [
       { type: 'flame', colourHex: '#ffcf6b' },
+      { type: 'molten', substanceId: 'iron' },
       // Hot enough to melt the iron it produces — which is the whole reason it
       // is used to weld railway track.
       { type: 'tempDelta', celsius: 120 },

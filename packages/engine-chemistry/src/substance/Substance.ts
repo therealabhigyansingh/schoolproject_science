@@ -13,6 +13,16 @@ export interface Substance {
   readonly molarMassGPerMol?: number;
   /** Roughly: does this substance stay dissolved in water, or settle out as a precipitate? */
   readonly soluble?: boolean;
+  /**
+   * Less dense than water, so a lump of it sits on the surface rather than on
+   * the bottom.
+   *
+   * True of very few things in the syllabus, and NCERT calls it out for the one
+   * that matters: sodium floats on water while it reacts, skating about on the
+   * hydrogen it is giving off. Zinc, iron and marble all sink, and drawing them
+   * all in the same place would lose a detail the text asks students to notice.
+   */
+  readonly floats?: boolean;
   readonly hazard?: 'irritant' | 'corrosive' | 'flammable' | 'toxic';
 }
 
@@ -217,7 +227,8 @@ export const SUBSTANCES: Record<string, Substance> = {
 
   // ---- Ch 3: metals and non-metals ----
 
-  sodium: defineSubstance({ id: 'sodium', formula: 'Na', name: 'Sodium', state: 'solid', color: '#c8ccd2', soluble: false, hazard: 'flammable' }),
+  // Density 0.97 g/cm3, so it floats — and NCERT Activity 3.9 tells you to watch it do so.
+  sodium: defineSubstance({ id: 'sodium', formula: 'Na', name: 'Sodium', state: 'solid', color: '#c8ccd2', soluble: false, floats: true, hazard: 'flammable' }),
   aluminium: defineSubstance({ id: 'aluminium', formula: 'Al', name: 'Aluminium', state: 'solid', color: '#a8adb5', soluble: false }),
   aluminiumOxide: defineSubstance({ id: 'aluminiumOxide', formula: 'Al2O3', name: 'Aluminium oxide', state: 'solid', color: '#eceef0', soluble: false }),
 

@@ -798,9 +798,51 @@ describe('ReactionVesselBenchSim — the pop test', () => {
     sim.mix();
     run(sim, 1);
     sim.popTest();
-    expect(sim.justPopped).toBe(true);
     sim.step(DT);
+    expect(sim.justPopped).toBe(true);
+    expect(sim.popCount).toBe(1);
     expect(popNodes(sim).map((n) => n.text ?? '').join(' ')).toContain('squeaky pop');
+  });
+
+  it('stays at the mouth until it is taken away', () => {
+    // Holding the splint there is what the test *is*. A splint that fell out of
+    // the picture after a second could not be brought to a tube before the
+    // reaction and left there.
+    const sim = zincAcid();
+    sim.mix();
+    run(sim, 0.5);
+    sim.popTest();
+    run(sim, 4);
+    expect(sim.splintIsHeld).toBe(true);
+    expect(popNodes(sim).map((n) => n.id)).toContain('splint-stick');
+
+    sim.popTest();
+    sim.step(DT);
+    expect(sim.splintIsHeld).toBe(false);
+    expect(popNodes(sim)).toHaveLength(0);
+  });
+
+  it('pops once the reaction starts, even though the splint got there first', () => {
+    // Bring it to a tube that is doing nothing, watch nothing happen, then
+    // start the reaction with the splint still in place.
+    const sim = zincAcid();
+    sim.popTest();
+    run(sim, 1);
+    expect(sim.popCount).toBe(0);
+    expect(popNodes(sim).map((n) => n.text ?? '').join(' ')).not.toContain('squeaky pop');
+
+    sim.mix();
+    run(sim, 0.5);
+    expect(sim.popCount).toBe(1);
+    expect(popNodes(sim).map((n) => n.text ?? '').join(' ')).toContain('squeaky pop');
+  });
+
+  it('does not pop twice for one splint', () => {
+    const sim = zincAcid();
+    sim.mix();
+    sim.popTest();
+    run(sim, 3);
+    expect(sim.popCount).toBe(1);
   });
 
   it('does not pop at a tube where the reaction has finished', () => {
@@ -815,13 +857,15 @@ describe('ReactionVesselBenchSim — the pop test', () => {
     expect(popNodes(sim).map((n) => n.text ?? '').join(' ')).toContain('no pop');
   });
 
-  it('burns out after a moment rather than staying on screen', () => {
+  it('keeps the flame moving, so it reads as alight rather than as a sticker', () => {
     const sim = zincAcid();
     sim.mix();
-    run(sim, 1);
     sim.popTest();
-    run(sim, 2);
-    expect(popNodes(sim)).toHaveLength(0);
+    run(sim, 0.5);
+    const shape = () => (popNodes(sim).find((n) => n.id === 'splint-flame') as unknown as { d: string }).d;
+    const first = shape();
+    run(sim, 0.1);
+    expect(shape()).not.toBe(first);
   });
 });
 
@@ -951,10 +995,13 @@ describe('ReactionVesselBenchSim — a hot mixture bubbles inside the liquid', (
     } as ReactionVesselBenchConfig);
     sim.mix();
     run(sim, 4);
-    // Plenty hot, and plenty of fumes — but none of them below a liquid
-    // surface, because there is no liquid.
+    // Plenty hot, and plenty of fumes — but not one bubble, because a bubble
+    // has to be a bubble *in* something. Bubbles are the only thing that starts
+    // down in the depth of the liquid; fumes and steam all come off the top of
+    // whatever is there and rise.
     expect(sim.probes.getLatest<number>('temperature')).toBeGreaterThan(45);
-    expect(particles(sim).filter((p) => p.y > SURFACE + 20)).toHaveLength(0);
+    expect(particles(sim).length).toBeGreaterThan(0);
+    expect(particles(sim).filter((p) => p.y > FLOOR - 25)).toHaveLength(0);
   });
 
   it('bubbles harder the hotter it gets', () => {
@@ -968,5 +1015,355 @@ describe('ReactionVesselBenchSim — a hot mixture bubbles inside the liquid', (
     });
     expect((counts[1] as { t: number }).t).toBeGreaterThan((counts[0] as { t: number }).t);
     expect((counts[1] as { n: number }).n).toBeGreaterThan((counts[0] as { n: number }).n);
+  });
+});
+
+/** Every drawn node, at any depth, so a test can look for one by id. */
+function allNodes(sim: ReactionVesselBenchSim): { id: string; fill?: string; opacity?: number; d?: string }[] {
+  const out: { id: string; fill?: string; opacity?: number; d?: string }[] = [];
+  const walk = (nodes: readonly { id: string; children?: readonly unknown[] }[]) => {
+    for (const node of nodes) {
+      out.push(node as { id: string });
+      if (node.children) walk(node.children as readonly { id: string }[]);
+    }
+  };
+  walk(sim.getScene(0) as readonly { id: string }[]);
+  return out;
+}
+
+const node = (sim: ReactionVesselBenchSim, id: string) => allNodes(sim).find((n) => n.id === id);
+const nodeIds = (sim: ReactionVesselBenchSim) => allNodes(sim).map((n) => n.id);
+
+describe('ReactionVesselBenchSim — pouring a reagent in', () => {
+  const slakingFromPowder = () =>
+    new ReactionVesselBenchSim({
+      id: 'test-pour',
+      title: 'Slaking quicklime',
+      reactionId: 'quicklimeSlaking',
+      vesselKind: 'beaker',
+      contents: 'solid',
+      reactionDurationS: 3,
+      reagents: [
+        { substanceId: 'calciumOxide', label: 'Quicklime', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'water', label: 'Water', min: 0.2, max: 2, default: 1.4 },
+      ],
+    } as ReactionVesselBenchConfig);
+
+  it('starts as a dry heap with no liquid at all', () => {
+    const sim = slakingFromPowder();
+    sim.step(DT);
+    expect(nodeIds(sim)).toContain('vessel-solid');
+    expect(nodeIds(sim)).not.toContain('vessel-liquid');
+  });
+
+  it('picks the liquid reagent to pour without being told which', () => {
+    // Water is the only liquid in the reaction, and you pour the liquid onto
+    // the powder rather than the other way round. No config says so.
+    const sim = slakingFromPowder();
+    sim.mix();
+    sim.step(DT);
+    expect(sim.isPouring).toBe(true);
+    expect(node(sim, 'pour-stream')).toBeDefined();
+  });
+
+  it('sends the stream down from off the top of the stage before anything arrives', () => {
+    const sim = slakingFromPowder();
+    sim.mix();
+    sim.step(DT);
+    // Still falling: nothing in the vessel yet.
+    expect(nodeIds(sim)).not.toContain('vessel-liquid');
+    const early = node(sim, 'pour-head') as unknown as { cy: number };
+
+    run(sim, 0.25);
+    const later = node(sim, 'pour-head') as unknown as { cy: number };
+    expect(later.cy).toBeGreaterThan(early.cy); // it has fallen further
+  });
+
+  it('fills the vessel gradually once the stream lands', () => {
+    const sim = slakingFromPowder();
+    sim.mix();
+    const heights: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      run(sim, 0.25);
+      const liquid = node(sim, 'vessel-liquid') as unknown as { d?: string } | undefined;
+      heights.push(liquid ? Number(/M [\d.]+ ([\d.]+)/.exec(liquid.d ?? '')?.[1] ?? 0) : 0);
+    }
+    // The surface (the smaller y) climbs as it fills, and it is not there at all
+    // for the first instant.
+    expect(heights[0]).toBe(0);
+    expect(heights[4]).toBeGreaterThan(0);
+  });
+
+  it('holds the reaction back until the water is actually in', () => {
+    const sim = slakingFromPowder();
+    sim.mix();
+    run(sim, 0.4);
+    expect(sim.isPouring).toBe(true);
+    // Nothing can react with something still on its way down.
+    expect(sim.probes.getLatest<number>('temperature')).toBeCloseTo(25, 3);
+    expect(sim.probes.getLatest<number>('reactionProgress')).toBe(0);
+
+    run(sim, 5);
+    expect(sim.isPouring).toBe(false);
+    expect(sim.probes.getLatest<number>('reactionProgress')).toBeCloseTo(1, 3);
+    expect(sim.probes.getLatest<number>('temperature')).toBeGreaterThan(45);
+  });
+
+  it('ends up with exactly as much water as the slider asked for', () => {
+    const sim = slakingFromPowder();
+    sim.params.set('water', 1.8);
+    sim.mix();
+    run(sim, 2);
+    // Limited by the quicklime, not by water short-changed on the way in.
+    expect(sim.probes.getLatest<string>('limitingReagent')).toBe('calciumOxide');
+  });
+
+  it('leaves a reaction with nothing to pour completely alone', () => {
+    const sim = new ReactionVesselBenchSim({
+      id: 'test-no-pour',
+      title: 'Heating crystals',
+      reactionId: 'ferrousSulfateDecomposition',
+      vesselKind: 'test-tube',
+      contents: 'solid',
+      reagents: [{ substanceId: 'ferrousSulfateCrystals', label: 'Crystals', min: 0.2, max: 2, default: 1 }],
+    } as ReactionVesselBenchConfig);
+    sim.mix();
+    run(sim, 0.5);
+    expect(sim.isPouring).toBe(false);
+    expect(nodeIds(sim)).not.toContain('pour-stream');
+    expect(nodeIds(sim)).not.toContain('vessel-liquid');
+    expect(sim.probes.getLatest<number>('reactionProgress')).toBeGreaterThan(0);
+  });
+});
+
+describe('ReactionVesselBenchSim — what the vessel fills with', () => {
+  const make = (id: string, reactionId: string, contents: 'solid' | 'solution', reagents: { substanceId: string; default: number }[]) =>
+    new ReactionVesselBenchSim({
+      id,
+      title: id,
+      reactionId,
+      vesselKind: 'test-tube',
+      contents,
+      reactionDurationS: 3,
+      reagents: reagents.map((r) => ({ ...r, label: r.substanceId, min: 0.2, max: 3 })),
+    } as ReactionVesselBenchConfig);
+
+  it('fills with brown fumes as lead nitrate decomposes, and gradually', () => {
+    // "Brown fumes" is the observation the activity names. A handful of small
+    // circles crossing the tube cannot say it.
+    const sim = make('test-brown', 'leadNitrateDecomposition', 'solid', [{ substanceId: 'leadNitrate', default: 2 }]);
+    sim.mix();
+    const opacities: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      run(sim, 0.7);
+      opacities.push((node(sim, 'gas-haze-nitrogenDioxide')?.opacity ?? 0) as number);
+    }
+    for (let i = 1; i < opacities.length; i++) expect(opacities[i] as number).toBeGreaterThan(opacities[i - 1] as number);
+    expect(opacities[3] as number).toBeGreaterThan(0.35);
+    expect(node(sim, 'gas-haze-nitrogenDioxide')?.fill).toBe('#a8642c');
+  });
+
+  it('does not fog the tube with a gas you could not see', () => {
+    // Hydrogen carries a near-white colour so a bubble of it can be drawn at
+    // all. A tube you cannot see through is a different claim.
+    const sim = make('test-clear', 'zincAcidHydrogen', 'solution', [
+      { substanceId: 'zinc', default: 1 },
+      { substanceId: 'sulfuricAcid', default: 2 },
+    ]);
+    sim.mix();
+    run(sim, 3);
+    expect(nodeIds(sim).filter((id) => id.startsWith('gas-haze'))).toHaveLength(0);
+  });
+
+  it('builds a film of condensation as a heated hydrate gives up its water', () => {
+    const sim = make('test-condense', 'ferrousSulfateDecomposition', 'solid', [{ substanceId: 'ferrousSulfateCrystals', default: 1 }]);
+    sim.mix();
+    const drops = () => nodeIds(sim).filter((id) => id.startsWith('condensation-')).length;
+    run(sim, 0.6);
+    const early = drops();
+    run(sim, 2.4);
+    expect(drops()).toBeGreaterThan(early);
+    expect(early).toBeGreaterThan(0);
+  });
+
+  it('gives no condensation to a reaction that makes no water', () => {
+    const sim = make('test-dry', 'leadNitrateDecomposition', 'solid', [{ substanceId: 'leadNitrate', default: 2 }]);
+    sim.mix();
+    run(sim, 4);
+    expect(nodeIds(sim).filter((id) => id.startsWith('condensation-'))).toHaveLength(0);
+  });
+});
+
+describe('ReactionVesselBenchSim — solids you can see', () => {
+  const thermit = () =>
+    new ReactionVesselBenchSim({
+      id: 'test-thermit',
+      title: 'Thermit',
+      reactionId: 'thermitReaction',
+      vesselKind: 'beaker',
+      contents: 'solid',
+      reactionDurationS: 3,
+      reagents: [
+        { substanceId: 'ironOxide', label: 'Iron oxide', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'aluminium', label: 'Aluminium', min: 0.2, max: 3, default: 2 },
+      ],
+    } as ReactionVesselBenchConfig);
+
+  it('pools molten iron in the bottom as the thermit reaction runs', () => {
+    // The reason the reaction is used at all: it makes its own product come out
+    // liquid, so it can be poured into the gap between two rails.
+    const sim = thermit();
+    expect(node(sim, 'molten-pool')).toBeUndefined();
+    sim.mix();
+    run(sim, 3.5);
+
+    const pool = node(sim, 'molten-pool') as unknown as { height: number };
+    expect(pool).toBeDefined();
+    expect(pool.height).toBeGreaterThan(6);
+    expect(node(sim, 'molten-glow')).toBeDefined();
+  });
+
+  it('gives no molten pool to a reaction that does not declare one', () => {
+    const sim = new ReactionVesselBenchSim({
+      id: 'test-not-molten',
+      title: 'Rusting',
+      reactionId: 'ironRusting',
+      vesselKind: 'beaker',
+      contents: 'solid',
+      reagents: [
+        { substanceId: 'iron', label: 'Iron', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'oxygen', label: 'Oxygen', min: 0.2, max: 3, default: 2 },
+      ],
+    } as ReactionVesselBenchConfig);
+    sim.mix();
+    run(sim, 4);
+    expect(node(sim, 'molten-pool')).toBeUndefined();
+  });
+
+  it('shows the lump of metal dropped into a solution, and uses it up', () => {
+    // Otherwise dropping sodium into water is a beaker of water that starts
+    // fizzing for no visible reason.
+    const sim = new ReactionVesselBenchSim({
+      id: 'test-sodium',
+      title: 'Sodium in water',
+      reactionId: 'sodiumWithWater',
+      vesselKind: 'beaker',
+      reactionDurationS: 3,
+      reagents: [
+        { substanceId: 'sodium', label: 'Sodium', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'water', label: 'Water', min: 0.2, max: 3, default: 2 },
+      ],
+    } as ReactionVesselBenchConfig);
+    sim.step(DT);
+    const lump = () => node(sim, 'reagent-lump-sodium') as unknown as { rx: number; cy: number } | undefined;
+    expect(lump()).toBeDefined();
+    const before = lump() as { rx: number; cy: number };
+
+    sim.mix();
+    run(sim, 1.5);
+    expect((lump() as { rx: number }).rx).toBeLessThan(before.rx);
+
+    run(sim, 3);
+    expect(lump()).toBeUndefined(); // all of it has gone
+  });
+
+  it('floats the sodium and sinks the zinc, because one is lighter than water', () => {
+    const lumpY = (reactionId: string, metal: string, other: string, otherAmount: number) => {
+      const sim = new ReactionVesselBenchSim({
+        id: `test-${metal}`,
+        title: metal,
+        reactionId,
+        vesselKind: 'beaker',
+        reagents: [
+          { substanceId: metal, label: metal, min: 0.2, max: 2, default: 1 },
+          { substanceId: other, label: other, min: 0.2, max: 3, default: otherAmount },
+        ],
+      } as ReactionVesselBenchConfig);
+      sim.step(DT);
+      return (node(sim, `reagent-lump-${metal}`) as unknown as { cy: number }).cy;
+    };
+
+    const surface = liquidSurfaceY('beaker', 0.55);
+    expect(lumpY('sodiumWithWater', 'sodium', 'water', 2)).toBeCloseTo(surface, 0);
+    expect(lumpY('zincAcidHydrogen', 'zinc', 'sulfuricAcid', 2)).toBeGreaterThan(surface + 40);
+  });
+});
+
+describe('ReactionVesselBenchSim — water makes a solution look like one', () => {
+  it('draws a mostly-water vessel as something you can see through', () => {
+    const sim = new ReactionVesselBenchSim({
+      id: 'test-watery',
+      title: 'Sodium in water',
+      reactionId: 'sodiumWithWater',
+      vesselKind: 'beaker',
+      reactionDurationS: 3,
+      reagents: [
+        { substanceId: 'sodium', label: 'Sodium', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'water', label: 'Water', min: 0.2, max: 3, default: 3 },
+      ],
+    } as ReactionVesselBenchConfig);
+    sim.step(DT);
+    expect((node(sim, 'vessel-liquid')?.opacity ?? 1) as number).toBeLessThan(0.7);
+  });
+
+  it('thickens up again as the water is used', () => {
+    const sim = new ReactionVesselBenchSim({
+      id: 'test-thickens',
+      title: 'Sodium in water',
+      reactionId: 'sodiumWithWater',
+      vesselKind: 'beaker',
+      reactionDurationS: 2,
+      reagents: [
+        { substanceId: 'sodium', label: 'Sodium', min: 0.2, max: 2, default: 2 },
+        { substanceId: 'water', label: 'Water', min: 0.2, max: 3, default: 2 },
+      ],
+    } as ReactionVesselBenchConfig);
+    sim.step(DT);
+    const before = node(sim, 'vessel-liquid')?.opacity as number;
+    sim.mix();
+    run(sim, 3);
+    expect(node(sim, 'vessel-liquid')?.opacity as number).toBeGreaterThan(before);
+  });
+
+  it('leaves a solution with no water in it fully opaque', () => {
+    const sim = new ReactionVesselBenchSim({
+      id: 'test-opaque',
+      title: 'Precipitation',
+      reactionId: 'doubleDisplacementBariumSulfate',
+      vesselKind: 'beaker',
+      reagents: [
+        { substanceId: 'sodiumSulfate', label: 'A', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'bariumChloride', label: 'B', min: 0.2, max: 2, default: 1 },
+      ],
+    } as ReactionVesselBenchConfig);
+    sim.step(DT);
+    expect(node(sim, 'vessel-liquid')?.opacity).toBe(1);
+  });
+});
+
+describe('ReactionVesselBenchSim — a reaction driven by light', () => {
+  const photolysis = () =>
+    new ReactionVesselBenchSim({
+      id: 'test-light',
+      title: 'Photolysis',
+      reactionId: 'silverChloridePhotolysis',
+      vesselKind: 'test-tube',
+      contents: 'solid',
+      reactionDurationS: 3,
+      reagents: [{ substanceId: 'silverChloride', label: 'Silver chloride', min: 0.2, max: 2, default: 1 }],
+    } as ReactionVesselBenchConfig);
+
+  it('draws a sun with a beam onto the sample, dim until it is moved into the light', () => {
+    const sim = photolysis();
+    sim.step(DT);
+    const ids = nodeIds(sim);
+    expect(ids).toContain('sun-body');
+    expect(ids).toContain('sun-beam');
+    expect(ids.filter((id) => id.startsWith('sun-spike-')).length).toBeGreaterThan(8);
+    const dim = node(sim, 'sun-beam')?.opacity as number;
+
+    sim.mix();
+    sim.step(DT);
+    expect(node(sim, 'sun-beam')?.opacity as number).toBeGreaterThan(dim);
   });
 });

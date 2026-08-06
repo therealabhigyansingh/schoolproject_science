@@ -45,6 +45,17 @@ export type ReactionEffect =
    */
   | { readonly type: 'flame'; readonly colourHex: string }
   /**
+   * A product that comes out **molten** — a glowing pool of it collecting in
+   * the bottom of the vessel.
+   *
+   * Not the same claim as `flame` or `tempDelta`. The thermit reaction's whole
+   * industrial point is that it releases enough heat to melt the iron it makes,
+   * so the iron runs into the gap between two rails and freezes there. A flame
+   * says "this burns"; a temperature says how hot; only this says the product
+   * itself came out liquid, which is the reason the reaction is used at all.
+   */
+  | { readonly type: 'molten'; readonly substanceId: string }
+  /**
    * Something you smell rather than see. Several NCERT decompositions are
    * identified by odour — the burning-sulphur smell of the gases from ferrous
    * sulphate is how you know which they are — and a simulation that cannot

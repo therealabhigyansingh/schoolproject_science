@@ -161,6 +161,9 @@ export const CHEMISTRY_ENTRIES: Record<string, SimRegistryEntry> = {
       title: 'Combination Reaction — Slaking Quicklime',
       reactionId: 'quicklimeSlaking',
       vesselKind: 'beaker',
+      // A dish of dry white powder until the water goes in — which is the
+      // activity: you pour water onto quicklime and it gets hot.
+      contents: 'solid',
       reactionDurationS: 5,
       reagents: [
         { substanceId: 'calciumOxide', label: 'Quicklime (CaO)', min: 0.2, max: 2, default: 1, unit: 'mol' },
@@ -412,6 +415,9 @@ export const CHEMISTRY_ENTRIES: Record<string, SimRegistryEntry> = {
       title: 'Plaster of Paris Setting into Gypsum',
       reactionId: 'plasterOfParisSetting',
       vesselKind: 'beaker',
+      // A dry white powder until the water goes in, exactly as it comes out of
+      // the bag. Mixing it with water is the whole activity.
+      contents: 'solid',
       reactionDurationS: 6,
       reagents: [
         { substanceId: 'plasterOfParis', label: 'Plaster of Paris', min: 0.2, max: 2, default: 1, unit: 'mol' },

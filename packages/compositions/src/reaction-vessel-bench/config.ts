@@ -52,6 +52,20 @@ export interface ReactionVesselBenchConfig {
   /** One entry per reagent slider, in any order — matched to reactants by `substanceId`. */
   readonly reagents: readonly ReagentConfig[];
   /**
+   * A reagent that is *not* in the vessel to start with, but poured in from
+   * above when the action button is pressed. The reaction waits until the pour
+   * has finished.
+   *
+   * Several activities are written as "take X, now add Y", and the adding is
+   * half the point: slaking quicklime is a dish of dry white powder until water
+   * goes in, and what a class is being asked to notice is that pouring water on
+   * a powder makes it hot. Starting with both already mixed shows the result of
+   * an experiment without the experiment.
+   *
+   * Any reagent can be the poured one — this is which, not whether.
+   */
+  readonly pouredReagentId?: string;
+  /**
    * Label for the action button. Defaults to naming whatever the reaction
    * `requires` — "Light the burner", "Move it into the sunlight" — because a
    * reaction that will not go without heat should say so on the control that
