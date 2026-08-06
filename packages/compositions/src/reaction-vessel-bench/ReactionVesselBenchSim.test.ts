@@ -679,3 +679,198 @@ describe('ReactionVesselBenchSim: bubbles rise', () => {
     expect(particleCount(sim)).toBe(0);
   });
 });
+
+describe('ReactionVesselBenchSim — an exothermic reaction has something to watch', () => {
+  const nodes = (sim: ReactionVesselBenchSim, groupId: string) => {
+    const found = sim.getScene(0).find((n) => n.id === groupId) as { children: readonly { id: string; y?: number; height?: number }[] } | undefined;
+    return found?.children ?? [];
+  };
+
+  const slaking = () =>
+    new ReactionVesselBenchSim({
+      id: 'test-slaking',
+      title: 'Slaking quicklime',
+      reactionId: 'quicklimeSlaking',
+      vesselKind: 'beaker',
+      reactionDurationS: 2,
+      reagents: [
+        { substanceId: 'calciumOxide', label: 'Quicklime', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'water', label: 'Water', min: 0.2, max: 2, default: 1.4 },
+      ],
+    } as ReactionVesselBenchConfig);
+
+  it('draws a thermometer whose column climbs with the real temperature', () => {
+    const sim = slaking();
+    run(sim, 0.2);
+    const columnHeight = () => nodes(sim, 'thermometer').find((n) => n.id === 'thermo-column')?.height as number;
+    const before = columnHeight();
+    expect(before).toBeGreaterThan(0);
+
+    sim.mix();
+    run(sim, 3);
+    expect(columnHeight()).toBeGreaterThan(before + 20);
+  });
+
+  it('gives no thermometer to a reaction with no heat to report', () => {
+    const sim = new ReactionVesselBenchSim({
+      id: 'test-no-heat',
+      title: 'Precipitation',
+      reactionId: 'doubleDisplacementBariumSulfate',
+      vesselKind: 'beaker',
+      reagents: [
+        { substanceId: 'sodiumSulfate', label: 'A', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'bariumChloride', label: 'B', min: 0.2, max: 2, default: 1 },
+      ],
+    } as ReactionVesselBenchConfig);
+    run(sim, 0.5);
+    expect(nodes(sim, 'thermometer')).toHaveLength(0);
+  });
+
+  it('steams once it is hot enough to, and not before', () => {
+    // A reaction that warms by three degrees does not steam; one that reaches
+    // 53 degrees does. Using bubbles for heat would say "gas evolved" instead,
+    // which is the one thing a neutralisation must not appear to do.
+    const gentle = new ReactionVesselBenchSim({
+      id: 'test-gentle',
+      title: 'Neutralisation',
+      reactionId: 'neutralisationHclNaoh',
+      vesselKind: 'beaker',
+      reactionDurationS: 1,
+      reagents: [
+        { substanceId: 'hydrochloricAcid', label: 'Acid', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'sodiumHydroxide', label: 'Base', min: 0.2, max: 2, default: 1 },
+      ],
+    } as ReactionVesselBenchConfig);
+    gentle.mix();
+    run(gentle, 4);
+    // Only the dissolving-salt specks, which have all expired by now.
+    expect(particleCount(gentle)).toBe(0);
+
+    const fierce = slaking();
+    fierce.mix();
+    run(fierce, 3);
+    expect(fierce.probes.getLatest<number>('temperature')).toBeGreaterThan(45);
+    expect(particleCount(fierce)).toBeGreaterThan(0);
+  });
+});
+
+describe('ReactionVesselBenchSim — the pop test', () => {
+  const zincAcid = () =>
+    new ReactionVesselBenchSim({
+      id: 'test-pop',
+      title: 'Zinc and acid',
+      reactionId: 'zincAcidHydrogen',
+      vesselKind: 'test-tube',
+      reactionDurationS: 3,
+      reagents: [
+        { substanceId: 'zinc', label: 'Zinc', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'sulfuricAcid', label: 'Acid', min: 0.2, max: 2, default: 1.4 },
+      ],
+    } as ReactionVesselBenchConfig);
+
+  const popNodes = (sim: ReactionVesselBenchSim) => {
+    const found = sim.getScene(0).find((n) => n.id === 'pop-test') as { children: readonly { id: string; text?: string }[] } | undefined;
+    return found?.children ?? [];
+  };
+
+  it('is offered for a reaction that gives off hydrogen and not otherwise', () => {
+    expect(zincAcid().evolvesHydrogen).toBe(true);
+
+    const carbonate = new ReactionVesselBenchSim({
+      id: 'test-co2',
+      title: 'Carbonate',
+      reactionId: 'carbonateAcidCarbonDioxide',
+      vesselKind: 'test-tube',
+      reagents: [
+        { substanceId: 'sodiumCarbonate', label: 'A', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'hydrochloricAcid', label: 'B', min: 0.2, max: 2, default: 2 },
+      ],
+    } as ReactionVesselBenchConfig);
+    // Carbon dioxide puts a splint out; it does not pop.
+    expect(carbonate.evolvesHydrogen).toBe(false);
+    carbonate.popTest();
+    carbonate.step(DT);
+    expect(popNodes(carbonate)).toHaveLength(0);
+  });
+
+  it('pops while the hydrogen is coming off', () => {
+    const sim = zincAcid();
+    sim.mix();
+    run(sim, 1);
+    sim.popTest();
+    expect(sim.justPopped).toBe(true);
+    sim.step(DT);
+    expect(popNodes(sim).map((n) => n.text ?? '').join(' ')).toContain('squeaky pop');
+  });
+
+  it('does not pop at a tube where the reaction has finished', () => {
+    // The honest result, and worth discovering: there is no hydrogen left to
+    // burn once the zinc has all reacted.
+    const sim = zincAcid();
+    sim.mix();
+    run(sim, 6);
+    sim.popTest();
+    sim.step(DT);
+    expect(sim.justPopped).toBe(false);
+    expect(popNodes(sim).map((n) => n.text ?? '').join(' ')).toContain('no pop');
+  });
+
+  it('burns out after a moment rather than staying on screen', () => {
+    const sim = zincAcid();
+    sim.mix();
+    run(sim, 1);
+    sim.popTest();
+    run(sim, 2);
+    expect(popNodes(sim)).toHaveLength(0);
+  });
+});
+
+describe('ReactionVesselBenchSim — a ribbon burning in tongs', () => {
+  const ribbon = () =>
+    new ReactionVesselBenchSim({
+      id: 'test-ribbon',
+      title: 'Magnesium ribbon',
+      reactionId: 'magnesiumBurning',
+      vesselKind: 'beaker',
+      holder: 'tongs',
+      reactionDurationS: 2,
+      reagents: [
+        { substanceId: 'magnesium', label: 'Magnesium', min: 0.2, max: 2, default: 1 },
+        { substanceId: 'oxygen', label: 'Oxygen', min: 0.2, max: 2, default: 1.2 },
+      ],
+    } as ReactionVesselBenchConfig);
+
+  const held = (sim: ReactionVesselBenchSim) => {
+    const group = sim.getScene(0).find((n) => n.id === 'vessel') as { children: readonly { id: string; width?: number }[] };
+    return group.children;
+  };
+
+  it('holds the sample in tongs instead of standing it in a vessel', () => {
+    const ids = held(ribbon()).map((c) => c.id);
+    expect(ids).toContain('tongs-upper');
+    expect(ids).toContain('sample-ribbon');
+    expect(ids).not.toContain('vessel-outline');
+    expect(ids).not.toContain('vessel-liquid');
+  });
+
+  it('burns the ribbon away as it is consumed', () => {
+    const sim = ribbon();
+    run(sim, 0.2);
+    const length = () => held(sim).find((c) => c.id === 'sample-ribbon')?.width as number;
+    const before = length();
+    sim.mix();
+    run(sim, 3);
+    expect(length()).toBeLessThan(before * 0.4);
+  });
+
+  it('sends the white fumes out into the air, not up a tube', () => {
+    const sim = ribbon();
+    sim.mix();
+    run(sim, 1.5);
+    const layer = sim.getScene(0).find((n) => n.id === 'reaction-particles') as { particles: readonly { x: number }[] };
+    expect(layer.particles.length).toBeGreaterThan(0);
+    const spread = Math.max(...layer.particles.map((p) => p.x)) - Math.min(...layer.particles.map((p) => p.x));
+    // Wider than the mouth of a test tube, which is what "in the open air" means.
+    expect(spread).toBeGreaterThan(40);
+  });
+});

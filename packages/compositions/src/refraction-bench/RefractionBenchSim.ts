@@ -20,7 +20,7 @@ export const REFRACTION_STAGE = { viewBoxWidth: 520, viewBoxHeight: 300 };
 const CENTRE = vec2(260, 150);
 const RAY_LENGTH = 620;
 
-const GLASS_FILL = 'var(--sci-glass, #cfe3f7)';
+const GLASS_FILL = 'var(--sci-glass)';
 const RAY_STROKE = 'var(--sci-light-ray)';
 const NORMAL_STROKE = 'var(--text-tertiary)';
 
@@ -531,6 +531,7 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
           fill: GLASS_FILL,
           stroke: 'var(--border-strong)',
           strokeWidth: 1.5,
+          label: scene === 'apparent-depth' ? 'Water — the denser medium. Light slows down in here.' : 'Glass — the denser medium, refractive index set by the slider.',
         },
         {
           type: 'text',
@@ -566,6 +567,7 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
           fill: GLASS_FILL,
           stroke: 'var(--border-strong)',
           strokeWidth: 1.5,
+          label: 'A single spherical raindrop. Light refracts on the way in, reflects off the inside of the back, and refracts again on the way out.',
         },
         {
           type: 'text',
@@ -580,20 +582,21 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
       ];
     }
 
-    const glass = (id: string, vertices: readonly Vec2[]): SceneNode => ({
+    const glass = (id: string, vertices: readonly Vec2[], label: string): SceneNode => ({
       type: 'polygon',
       id,
       points: vertices.map((v) => [v.x, v.y] as const),
       fill: GLASS_FILL,
       stroke: 'var(--border-strong)',
       strokeWidth: 1.5,
+      label,
     });
 
     if (scene === 'recombination') {
       const { first, second } = this.recombinationPrisms();
       return [
-        glass('body-outline', first),
-        glass('body-outline-2', second),
+        glass('body-outline', first, `The first prism: a ${this.apexDeg.toFixed(0)}° glass prism, which splits white light into its colours.`),
+        glass('body-outline-2', second, 'The second prism, turned upside down. Its faces are parallel to the first’s, so it deviates every colour back by exactly as much.'),
         // Anchored to each prism's own apex, since the second one moves with
         // the beam.
         {
@@ -619,7 +622,15 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
       ];
     }
 
-    return [glass('body-outline', scene === 'slab' ? SLAB_VERTICES : this.prismBody(PRISM_PIVOT))];
+    return [
+      glass(
+        'body-outline',
+        scene === 'slab' ? SLAB_VERTICES : this.prismBody(PRISM_PIVOT),
+        scene === 'slab'
+          ? 'A rectangular glass slab. Its two refracting faces are parallel, so the emergent ray comes out parallel to the incident one — only shifted sideways.'
+          : `A glass prism with a refracting angle of ${this.apexDeg.toFixed(0)}°. Its two faces are not parallel, so the two refractions add instead of cancelling.`,
+      ),
+    ];
   }
 
   /** The dashed normal at the point of incidence, which the angles are measured from. */
@@ -637,6 +648,7 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
         stroke: NORMAL_STROKE,
         strokeWidth: 1.2,
         strokeDasharray: '5 4',
+        label: 'The normal — the line at right angles to the surface. Every angle in Snell’s law is measured from this, not from the surface.',
       },
       {
         type: 'text',
@@ -695,6 +707,28 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
   }
 
   /**
+   * Where the colours come back together, and which way the recombined beam
+   * goes: the average of the seven exit points and exit directions.
+   *
+   * Averaging is drawing a superposition, not hiding a spread — every colour
+   * leaves the second prism parallel to the light that went in and within
+   * about a unit of every other, and `deviation` reads 0.00° for each of them
+   * separately.
+   */
+  private mergePoint(traces: readonly { trace: TracedRay }[]): { point: Vec2; heading: Vec2 } | null {
+    const exits = traces
+      .map(({ trace }) => ({ point: trace.points[trace.points.length - 2], direction: trace.exitDirection }))
+      .filter((e): e is { point: Vec2; direction: Vec2 } => e.point !== undefined && e.direction !== null);
+    if (exits.length === 0) return null;
+
+    const mean = (pick: (e: { point: Vec2; direction: Vec2 }) => number) => exits.reduce((sum, e) => sum + pick(e), 0) / exits.length;
+    return {
+      point: vec2(mean((e) => e.point.x), mean((e) => e.point.y)),
+      heading: normalize(vec2(mean((e) => e.direction.x), mean((e) => e.direction.y))),
+    };
+  }
+
+  /**
    * The stretches of the path where the light is still white — before it is
    * split, and after it has been put back together.
    *
@@ -718,13 +752,9 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
       // in and within a pixel or so of every other colour, so they superpose
       // into a single white beam. Averaging them is drawing that superposition,
       // not hiding a spread: `deviation` reads ~0° for each colour separately.
-      const exits = traces
-        .map(({ trace }) => ({ point: trace.points[trace.points.length - 2], direction: trace.exitDirection }))
-        .filter((e): e is { point: Vec2; direction: Vec2 } => e.point !== undefined && e.direction !== null);
-      if (exits.length > 0) {
-        const mean = (pick: (e: { point: Vec2; direction: Vec2 }) => number) => exits.reduce((sum, e) => sum + pick(e), 0) / exits.length;
-        const start = vec2(mean((e) => e.point.x), mean((e) => e.point.y));
-        const heading = normalize(vec2(mean((e) => e.direction.x), mean((e) => e.direction.y)));
+      const merged = this.mergePoint(traces);
+      if (merged) {
+        const { point: start, heading } = merged;
         nodes.push(
           ...whiteBeam('emergent', [start, vec2(start.x + heading.x * RAY_LENGTH, start.y + heading.y * RAY_LENGTH)]),
           {
@@ -750,16 +780,29 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
     const from = this.disperses ? 1 : 0;
     const trimTail = this.config.scene === 'recombination';
 
+    const colourNames = SPECTRUM.map((c) => c.name);
+    // Where the white beam picks up, so the colours can be drawn *into* it.
+    const merge = trimTail ? this.mergePoint(traces) : null;
+
     const rays: SceneNode[] = traces.map(({ colour, trace }, index) => {
       // A ray that never escaped the glass has no tail to trim.
       const to = trimTail && trace.exitDirection ? Math.max(from + 2, trace.points.length - 1) : trace.points.length;
+      const points = trace.points.slice(from, to).map((p) => [p.x, p.y] as const);
+      // Run each colour on to the common point the white beam starts from, so
+      // the fan is seen closing rather than simply stopping. They really do
+      // converge — the spread is tens of units entering the second prism and
+      // under one leaving it — but ending them a pixel apart hides that.
+      if (merge) points.push([merge.point.x, merge.point.y] as const);
       return {
         type: 'polyline',
         id: `ray-${index}`,
-        points: trace.points.slice(from, to).map((p) => [p.x, p.y] as const),
+        points,
         fill: 'none',
         stroke: colour,
         strokeWidth: this.disperses ? 1.8 : 2.2,
+        label: this.disperses
+          ? `The ${colourNames[index] ?? 'coloured'} ray. Every colour follows the same law — they differ only in refractive index, and so in how far they are bent.`
+          : 'The light ray. It bends towards the normal on entering the denser medium and away from it on leaving.',
       };
     });
 

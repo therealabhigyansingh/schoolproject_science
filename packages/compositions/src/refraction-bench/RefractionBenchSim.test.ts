@@ -284,18 +284,40 @@ describe('RefractionBenchSim — recombination (P-21)', () => {
   });
 
   it('carries every colour right through both prisms', () => {
-    // Four points: into the first prism, out of it, into the second, out of it.
-    // Three would mean a colour never reached the second prism at all, which is
-    // what happens if the second is pinned to a fixed spot.
+    // Five points: into the first prism, out of it, into the second, out of it,
+    // and on to the common point where the white beam picks up. Four would mean
+    // a colour never reached the second prism at all, which is what happens if
+    // the second is pinned to a fixed spot.
     const sim = make('recombination');
     for (const apex of [20, 32, 44]) {
       for (const incidence of [15, 35, 60]) {
         sim.params.set('apexAngle', apex);
         sim.params.set('incidence', incidence);
         sim.step(DT);
-        for (const ray of rayPolylines(sim)) expect(ray.points).toHaveLength(4);
+        for (const ray of rayPolylines(sim)) expect(ray.points).toHaveLength(5);
       }
     }
+  });
+
+  it('draws every colour into the one point the white beam starts from', () => {
+    // The fan has to be seen closing. The colours really do converge — the
+    // spread entering the second prism is tens of units and leaving it is
+    // under one — but ending them a pixel apart hides it.
+    const sim = make('recombination');
+    sim.step(DT);
+    const ends = rayPolylines(sim).map((r) => r.points[r.points.length - 1] as readonly [number, number]);
+    const first = ends[0] as readonly [number, number];
+    for (const end of ends) {
+      expect(end[0]).toBeCloseTo(first[0], 6);
+      expect(end[1]).toBeCloseTo(first[1], 6);
+    }
+
+    const white = sim.getScene(0).find((n) => n.id === 'refraction-white') as {
+      children: readonly { id: string; points?: readonly (readonly [number, number])[] }[];
+    };
+    const beam = white.children.find((c) => c.id === 'white-emergent-core')?.points as readonly (readonly [number, number])[];
+    expect((beam[0] as readonly [number, number])[0]).toBeCloseTo(first[0], 6);
+    expect((beam[0] as readonly [number, number])[1]).toBeCloseTo(first[1], 6);
   });
 });
 

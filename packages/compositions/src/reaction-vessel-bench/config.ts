@@ -29,6 +29,16 @@ export type VesselKind = 'beaker' | 'test-tube';
  */
 export type VesselContents = 'solution' | 'solid';
 
+/**
+ * What the sample is held in.
+ *
+ * `tongs` is for burning a strip of something in the open air over a burner —
+ * Activity 1.1's magnesium ribbon. There is no vessel at all: a pair of tongs
+ * holds the ribbon in the flame, and the product leaves as dense white fumes
+ * rather than staying put to be looked at afterwards.
+ */
+export type SampleHolder = 'vessel' | 'tongs';
+
 export interface ReactionVesselBenchConfig {
   readonly id: string;
   readonly title: string;
@@ -37,6 +47,8 @@ export interface ReactionVesselBenchConfig {
   readonly vesselKind: VesselKind;
   /** Defaults to `solution`. */
   readonly contents?: VesselContents;
+  /** Defaults to `vessel`. */
+  readonly holder?: SampleHolder;
   /** One entry per reagent slider, in any order — matched to reactants by `substanceId`. */
   readonly reagents: readonly ReagentConfig[];
   /**

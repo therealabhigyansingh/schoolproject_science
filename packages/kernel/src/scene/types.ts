@@ -23,6 +23,19 @@ interface BaseNode {
   readonly transform?: Transform | string;
   /** Fires on pointer interaction; kept optional and cheap to check. */
   readonly interactive?: boolean;
+  /**
+   * What this part of the diagram *is*, shown when a viewer hovers it.
+   *
+   * A simulation is full of shapes a student has to already know to read — a
+   * pale ellipse is a converging lens, a blue rectangle is a magnetic pole, a
+   * dot is an electron coming out of the page. Naming them where they are
+   * removes the guesswork without adding permanent clutter to the diagram.
+   *
+   * Rendered as an SVG `<title>`, so it is the browser's own tooltip and is
+   * read out by screen readers, rather than a bespoke hover panel that would
+   * have to be reimplemented per template.
+   */
+  readonly label?: string;
 }
 
 export interface GroupNode extends BaseNode {

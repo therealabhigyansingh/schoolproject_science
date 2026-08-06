@@ -91,6 +91,12 @@
      always drawn inside a bordered casing, which is what makes it visible on
      a light background. */
   --sci-white-light: #ffffff;
+  /* Glass: lenses, prisms, slabs, beakers. Opaque and near-white rather than
+     tinted and translucent — a lens you can see the rays through reads as a
+     coloured region of the diagram rather than as an object standing in the
+     beam. Every use pairs it with an outline, which is what keeps it visible
+     against a pale background. */
+  --sci-glass: #e4edf9;
   --sci-oxygen: #e2432c;
   --sci-carbon-dioxide: #5b6472;
   --sci-water: #3f9fd6;
@@ -158,6 +164,7 @@
     --text-secondary: var(--neutral-300);
     --text-tertiary: var(--neutral-400);
     --text-link: var(--brand-300);
+    --sci-glass: #46586e;
   }
 }
 
@@ -173,6 +180,7 @@
   --text-secondary: var(--neutral-300);
   --text-tertiary: var(--neutral-400);
   --text-link: var(--brand-300);
+  --sci-glass: #46586e;
 }
 
 :root[data-theme='light'] {
@@ -186,6 +194,7 @@
   --text-secondary: var(--neutral-600);
   --text-tertiary: var(--neutral-500);
   --text-link: var(--brand-600);
+  --sci-glass: #e4edf9;
 }
 
 /*

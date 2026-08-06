@@ -15,6 +15,17 @@ const HYDROGEN_RADIUS = 11;
 const PAIR_SPREAD = 5;
 
 /** Element colours. Carbon dark, hydrogen pale, heteroatoms by convention. */
+/** Element names, for the hover tooltip. */
+const ELEMENT_NAME: Record<string, string> = {
+  C: 'Carbon',
+  H: 'Hydrogen',
+  O: 'Oxygen',
+  N: 'Nitrogen',
+  Cl: 'Chlorine',
+  Br: 'Bromine',
+  S: 'Sulphur',
+};
+
 const ELEMENT_FILL: Record<string, string> = {
   C: '#4b5563',
   H: '#cbd5e1',
@@ -245,10 +256,13 @@ export class MoleculeBenchSim extends SimulationEngine<ParamSchema, MoleculeBenc
       const nx = (-(b.y - a.y) / length) * 4.5;
       const ny = ((b.x - a.x) / length) * 4.5;
       const offsets = bond.order === 1 ? [0] : bond.order === 2 ? [-1, 1] : [-1, 0, 1];
+      const name = bond.order === 1 ? 'Single bond' : bond.order === 2 ? 'Double bond' : 'Triple bond';
+      const label = `${name} between ${ELEMENT_NAME[from.element] ?? from.element} and ${ELEMENT_NAME[to.element] ?? to.element} — ${bond.order} shared ${bond.order === 1 ? 'pair' : 'pairs'} of electrons.`;
       for (const [k, offset] of offsets.entries()) {
         nodes.push({
           type: 'line',
           id: `bond-${index}-${k}`,
+          label,
           x1: a.x + nx * offset,
           y1: a.y + ny * offset,
           x2: b.x + nx * offset,
@@ -360,6 +374,10 @@ export class MoleculeBenchSim extends SimulationEngine<ParamSchema, MoleculeBenc
     const atoms: SceneNode[] = molecule.atoms.flatMap((atom) => {
       const { x, y } = place(atom);
       const r = atom.element === 'H' ? HYDROGEN_RADIUS : ATOM_RADIUS;
+      const bonded = molecule.bonds.filter((b) => b.from === atom.id || b.to === atom.id).reduce((n, b) => n + b.order, 0);
+      const label =
+        `${ELEMENT_NAME[atom.element] ?? atom.element} (${atom.element}) — forms ${bonded} bond${bonded === 1 ? '' : 's'}, which is its valency.` +
+        (atom.lonePairs > 0 ? ` ${atom.lonePairs} lone pair${atom.lonePairs === 1 ? '' : 's'} left over.` : '');
       return [
         {
           type: 'circle',
@@ -370,6 +388,7 @@ export class MoleculeBenchSim extends SimulationEngine<ParamSchema, MoleculeBenc
           fill: dots ? 'var(--surface-raised)' : (ELEMENT_FILL[atom.element] ?? 'var(--sci-conductor)'),
           stroke: dots ? (ELEMENT_FILL[atom.element] ?? 'var(--sci-conductor)') : 'none',
           strokeWidth: dots ? 2 : 0,
+          label,
         },
         {
           type: 'text',

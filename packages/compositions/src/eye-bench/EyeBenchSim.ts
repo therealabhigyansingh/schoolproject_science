@@ -257,7 +257,17 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
     if (this.config.showAnatomy === false) return [];
     const { lensX, centreY, radius, retinaX } = EYE;
     const nodes: SceneNode[] = [
-      { type: 'circle', id: 'eye-ball', cx: retinaX - radius, cy: centreY, r: radius, fill: 'var(--surface-raised)', stroke: 'var(--border-strong)', strokeWidth: 2 },
+      {
+        type: 'circle',
+        id: 'eye-ball',
+        cx: retinaX - radius,
+        cy: centreY,
+        r: radius,
+        fill: 'var(--surface-raised)',
+        stroke: 'var(--border-strong)',
+        strokeWidth: 2,
+        label: 'The eyeball, about 2.5 cm from lens to retina. Every eye here is that length — what differs between them is the power of the lens.',
+      },
       // Cornea: the bulge at the front.
       {
         type: 'path',
@@ -266,6 +276,7 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
         stroke: 'var(--sci-conductor)',
         strokeWidth: 2.5,
         fill: 'none',
+        label: 'Cornea — the transparent bulge at the front, where most of the bending of light actually happens.',
       },
       // Crystalline lens.
       {
@@ -275,13 +286,14 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
         cy: centreY,
         rx: 9,
         ry: 30,
-        fill: 'var(--sci-glass, #cfe3f7)',
+        fill: 'var(--sci-glass)',
         stroke: 'var(--border-strong)',
         strokeWidth: 1.5,
+        label: 'Crystalline lens — fine-tunes the focus. The ciliary muscles squeeze it to make it more curved for near objects, which is accommodation.',
       },
       // Iris, above and below the pupil.
-      { type: 'line', id: 'eye-iris-top', x1: lensX - 4, y1: centreY - 44, x2: lensX - 4, y2: centreY - 30, stroke: 'var(--sci-conductor)', strokeWidth: 4 },
-      { type: 'line', id: 'eye-iris-bottom', x1: lensX - 4, y1: centreY + 30, x2: lensX - 4, y2: centreY + 44, stroke: 'var(--sci-conductor)', strokeWidth: 4 },
+      { type: 'line', id: 'eye-iris-top', x1: lensX - 4, y1: centreY - 44, x2: lensX - 4, y2: centreY - 30, stroke: 'var(--sci-conductor)', strokeWidth: 4, label: 'Iris — controls the size of the pupil, and so how much light gets in.' },
+      { type: 'line', id: 'eye-iris-bottom', x1: lensX - 4, y1: centreY + 30, x2: lensX - 4, y2: centreY + 44, stroke: 'var(--sci-conductor)', strokeWidth: 4, label: 'Iris — controls the size of the pupil, and so how much light gets in.' },
       // Retina: the back inner surface, and always in the same place.
       {
         type: 'path',
@@ -290,8 +302,9 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
         stroke: 'var(--sci-positive-charge)',
         strokeWidth: 3,
         fill: 'none',
+        label: 'Retina — the light-sensitive screen at the back. A sharp image is one that comes to a focus exactly here.',
       },
-      { type: 'line', id: 'eye-optic-nerve', x1: retinaX - 4, y1: centreY + 42, x2: retinaX + 26, y2: centreY + 62, stroke: 'var(--sci-conductor)', strokeWidth: 5 },
+      { type: 'line', id: 'eye-optic-nerve', x1: retinaX - 4, y1: centreY + 42, x2: retinaX + 26, y2: centreY + 62, stroke: 'var(--sci-conductor)', strokeWidth: 5, label: 'Optic nerve — carries the signal from the retina to the brain.' },
     ];
 
     const label = (id: string, x: number, y: number, text: string, anchor: 'start' | 'middle' | 'end' = 'middle'): SceneNode => ({
@@ -387,6 +400,7 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
         fill: 'none',
         stroke: 'var(--sci-light-ray)',
         strokeWidth: 2,
+        label: 'Light from the top of the object, entering through the pupil.',
       });
 
       // Past the retina the light has been absorbed, so where it *would* have
@@ -423,6 +437,9 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
       y2: Math.max(top, bottom) + 1,
       stroke: state.focused ? 'var(--sci-success)' : 'var(--sci-danger)',
       strokeWidth: 6,
+      label: state.focused
+        ? 'The image lands on the retina as a point — this is what sharp means.'
+        : `The patch the light lands in: ${state.blurDiameterMm.toFixed(2)} mm across. Bigger than the retina can resolve, so it looks blurred.`,
     });
 
     nodes.push(
@@ -463,9 +480,10 @@ export class EyeBenchSim extends SimulationEngine<ParamSchema, EyeBenchState> {
         type: 'path',
         id: 'spectacle-lens',
         d: `M ${x} ${EYE.centreY - halfHeight} Q ${x + bulge} ${EYE.centreY} ${x} ${EYE.centreY + halfHeight} Q ${x - bulge} ${EYE.centreY} ${x} ${EYE.centreY - halfHeight} Z`,
-        fill: 'var(--sci-glass, #cfe3f7)',
+        fill: 'var(--sci-glass)',
         stroke: 'var(--border-strong)',
         strokeWidth: 1.5,
+        label: `Spectacle lens: ${power > 0 ? '+' : ''}${power.toFixed(2)} D, ${converging ? 'convex (converging)' : 'concave (diverging)'}. Its power adds to the eye’s own.`,
       },
       {
         type: 'text',

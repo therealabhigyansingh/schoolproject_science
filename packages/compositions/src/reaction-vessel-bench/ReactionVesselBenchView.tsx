@@ -10,6 +10,42 @@ export interface ReactionVesselBenchViewProps {
 }
 
 /**
+ * The squeaky pop of hydrogen burning at the mouth of a tube.
+ *
+ * Synthesised rather than shipped as an audio file: it is a short descending
+ * squeal over a burst of noise, which is a few lines of Web Audio and no
+ * asset to load. Everything is wrapped because there is no AudioContext in a
+ * test environment, and a browser that blocks audio must not take the
+ * simulation down with it — the visible burst carries the demonstration on
+ * its own.
+ */
+function playSqueakyPop(): void {
+  try {
+    const Ctor = (globalThis as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext;
+    if (!Ctor) return;
+    const ctx = new Ctor();
+    const now = ctx.currentTime;
+
+    const squeal = ctx.createOscillator();
+    squeal.type = 'sawtooth';
+    squeal.frequency.setValueAtTime(1500, now);
+    squeal.frequency.exponentialRampToValueAtTime(320, now + 0.16);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.22, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+
+    squeal.connect(gain).connect(ctx.destination);
+    squeal.start(now);
+    squeal.stop(now + 0.22);
+    squeal.onended = () => void ctx.close();
+  } catch {
+    // No audio available. The burst and the caption still show the pop.
+  }
+}
+
+/**
  * The reusable view half of the reaction/vessel bench template (PLAN.md
  * §6.2). A catalog entry using this template supplies only a config object
  * naming a `ReactionRegistry` entry — this component (vessel + controls +
@@ -46,6 +82,19 @@ export function ReactionVesselBenchView({ config }: ReactionVesselBenchViewProps
           <Button variant="primary" onClick={() => sim.mix()}>
             {sim.actionLabel}
           </Button>
+          {sim.evolvesHydrogen ? (
+            <Button
+              onClick={() => {
+                sim.popTest();
+                // The squeaky pop is the observation this test *is*, so it
+                // makes the sound. Driven from a click, which is the gesture
+                // browsers require before audio may play at all.
+                if (sim.justPopped) playSqueakyPop();
+              }}
+            >
+              Hold a lit splint to the mouth
+            </Button>
+          ) : null}
           <PlaybackControls controls={controls} />
         </div>
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>{sim.describeState()}</p>

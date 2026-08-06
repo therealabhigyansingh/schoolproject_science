@@ -174,3 +174,64 @@ describe('SvgSceneRenderer — particle layers', () => {
     expect(svg.querySelectorAll('circle').length).toBe(0);
   });
 });
+
+function mount(): { renderer: SvgSceneRenderer; svg: SVGSVGElement } {
+  const svg = makeSvg();
+  const renderer = new SvgSceneRenderer();
+  renderer.mount(svg);
+  return { renderer, svg };
+}
+
+describe('SvgSceneRenderer — hover labels', () => {
+  it('gives a labelled shape a <title>, which is the browser tooltip', () => {
+    const { renderer, svg } = mount();
+    renderer.render([{ type: 'circle', id: 'lens', cx: 10, cy: 10, r: 5, label: 'Convex lens — converging' }]);
+    const circle = svg.querySelector('[data-scene-id="lens"]') as SVGElement;
+    expect(circle.firstElementChild?.tagName).toBe('title');
+    expect(circle.firstElementChild?.textContent).toBe('Convex lens — converging');
+  });
+
+  it('makes a labelled shape hoverable even where the stage disables pointer events', () => {
+    const { renderer, svg } = mount();
+    renderer.render([{ type: 'path', id: 'outline', d: 'M0 0 L10 10', fill: 'none', label: 'Beaker' }]);
+    expect((svg.querySelector('[data-scene-id="outline"]') as SVGElement).getAttribute('pointer-events')).toBe('visiblePainted');
+  });
+
+  it('updates the text in place rather than replacing the element under the pointer', () => {
+    const { renderer, svg } = mount();
+    renderer.render([{ type: 'circle', id: 'a', cx: 1, cy: 1, r: 1, label: 'first' }]);
+    const before = (svg.querySelector('[data-scene-id="a"]') as SVGElement).firstElementChild;
+    renderer.render([{ type: 'circle', id: 'a', cx: 1, cy: 1, r: 1, label: 'second' }]);
+    const after = (svg.querySelector('[data-scene-id="a"]') as SVGElement).firstElementChild;
+    expect(after).toBe(before);
+    expect(after?.textContent).toBe('second');
+  });
+
+  it('removes the tooltip when the label goes away', () => {
+    const { renderer, svg } = mount();
+    renderer.render([{ type: 'circle', id: 'a', cx: 1, cy: 1, r: 1, label: 'gone soon' }]);
+    renderer.render([{ type: 'circle', id: 'a', cx: 1, cy: 1, r: 1 }]);
+    expect((svg.querySelector('[data-scene-id="a"]') as SVGElement).querySelector('title')).toBeNull();
+  });
+
+  it('keeps a labelled group’s title first, and its children after it, across frames', () => {
+    // The title has to stay the first child to be the group's accessible name,
+    // and the child reconciler inserts at the head — so the two have to agree,
+    // or every frame either re-inserts the children or grows a second title.
+    const { renderer, svg } = mount();
+    const scene = (n: number) => [
+      {
+        type: 'group' as const,
+        id: 'parts',
+        label: 'The eye',
+        children: Array.from({ length: n }, (_, i) => ({ type: 'circle' as const, id: `p${i}`, cx: i, cy: 0, r: 1 })),
+      },
+    ];
+    renderer.render(scene(3));
+    renderer.render(scene(3));
+    const group = svg.querySelector('[data-scene-id="parts"]') as SVGElement;
+    expect(group.querySelectorAll('title')).toHaveLength(1);
+    expect(group.firstElementChild?.tagName).toBe('title');
+    expect([...group.children].slice(1).map((c) => c.getAttribute('data-scene-id'))).toEqual(['p0', 'p1', 'p2']);
+  });
+});

@@ -131,7 +131,7 @@ export const CHEMISTRY_ENTRIES: Record<string, SimRegistryEntry> = {
       title: 'Burning a Magnesium Ribbon',
       reactionId: 'magnesiumBurning',
       vesselKind: 'beaker',
-      contents: 'solid',
+      holder: 'tongs',
       reactionDurationS: 4,
       reagents: [
         { substanceId: 'magnesium', label: 'Magnesium ribbon', min: 0.2, max: 2, default: 1, unit: 'mol' },

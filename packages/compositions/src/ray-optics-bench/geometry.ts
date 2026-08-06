@@ -80,8 +80,50 @@ export function lensSymbolPaths(type: CurveType, wingWidth = 12, wingHeight = 16
   return [spine, topWing, bottomWing];
 }
 
+/**
+ * The lens as a piece of glass, rather than as the arrowed line that stands
+ * for it.
+ *
+ * The symbol is what a physicist draws and what the ray construction needs,
+ * but it is not what a lens looks like, and a student meeting it for the first
+ * time has to be told that a line with arrows on is a lens at all. Drawing the
+ * body behind the symbol gives them the shape — bulging in the middle for a
+ * converging lens, pinched for a diverging one — with the symbol still on top
+ * for the construction.
+ */
+export function lensBodyPath(type: CurveType, bulge = 15): string {
+  const top = BENCH.axisY - BENCH.apertureHalfHeight;
+  const bottom = BENCH.axisY + BENCH.apertureHalfHeight;
+  const cx = BENCH.centreX;
+  // A convex lens is two arcs bowing apart; a concave one is two bowing
+  // together, with enough waist left that it is still a solid object.
+  const waist = type === 'convex' ? bulge : 5;
+  const outward = type === 'convex' ? bulge : -bulge * 0.55;
+
+  return [
+    `M ${cx - waist} ${top}`,
+    `Q ${cx - waist - outward} ${BENCH.axisY} ${cx - waist} ${bottom}`,
+    `L ${cx + waist} ${bottom}`,
+    `Q ${cx + waist + outward} ${BENCH.axisY} ${cx + waist} ${top}`,
+    'Z',
+  ].join(' ');
+}
+
 export function elementLabel(elementKind: ElementKind, curveType: CurveType | undefined): string {
   if (elementKind === 'plane-mirror') return 'Plane mirror';
   if (elementKind === 'curved-mirror') return curveType === 'concave' ? 'Concave mirror' : 'Convex mirror';
   return curveType === 'convex' ? 'Convex lens' : 'Concave lens';
+}
+
+/** The hover tooltip for the optical element: what it is, and what it does to light. */
+export function elementDescription(elementKind: ElementKind, curveType: CurveType | undefined): string {
+  if (elementKind === 'plane-mirror') return 'Plane mirror — reflects light without converging or diverging it. The image is always virtual, erect and the same size.';
+  if (elementKind === 'curved-mirror') {
+    return curveType === 'concave'
+      ? 'Concave mirror — reflecting surface curved inwards. Converging: parallel rays are reflected through the principal focus.'
+      : 'Convex mirror — reflecting surface curved outwards. Diverging: reflected rays spread, so the image is always virtual, erect and diminished.';
+  }
+  return curveType === 'convex'
+    ? 'Convex lens — thicker in the middle. Converging: parallel rays are brought together at the principal focus. Its power is positive.'
+    : 'Concave lens — thinner in the middle. Diverging: parallel rays spread out, so the image is always virtual, erect and diminished. Its power is negative.';
 }

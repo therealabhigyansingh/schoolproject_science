@@ -54,8 +54,31 @@ const DEFAULT_REACTION_DURATION_S = 3;
 /** Bubbles emitted per second, per mol of total reaction extent. */
 const GAS_BUBBLES_PER_MOL_SECOND = 16;
 
-/** Particle tag for evolved gas, which rises where everything else falls. */
-const GAS = 'gas';
+/**
+ * Particle tag for anything buoyant — evolved gas and steam — which rises
+ * where grains and specks fall.
+ */
+const BUOYANT = 'buoyant';
+
+/**
+ * Above this temperature the mixture is hot enough for water to steam off it
+ * visibly. Below it the reaction is warm but nothing is coming off, so the
+ * thermometer is the only honest sign of what is happening.
+ *
+ * Steam and not bubbles: bubbles in this template mean a gas *product*, and
+ * the whole point of the neutralisation entry is that nothing fizzes there.
+ * Borrowing the bubble vocabulary for heat would teach the opposite.
+ */
+const STEAMING_ABOVE_C = 45;
+
+/** Wisps of steam per second at full boil. */
+const STEAM_PER_SECOND = 14;
+
+/** Height at which a sample held in tongs sits, in the top of the burner flame. */
+const SAMPLE_Y = 150;
+
+/** Where the thermometer stands, and the range its column spans. */
+const THERMOMETER = { x: 46, top: 70, bottom: 250, minC: 15, maxC: 105 };
 
 /**
  * Net upward acceleration on a bubble, in scene units per second squared.
@@ -148,12 +171,23 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
   private gasCarry = 0;
   /** The same carry, for dissolving-product specks. */
   private dissolvingCarry = 0;
+  /** And for steam. */
+  private steamCarry = 0;
+  /** Seconds left of the lit splint held at the mouth for the pop test. */
+  private splintS = 0;
+  /** Whether the last pop test found hydrogen there to burn. */
+  private popped = false;
   /** Reagent amounts the pre-mix vessel was last built from. */
   private premixSignature = '';
 
   /** True once the vessel holds no liquid, only a dry solid to be heated. */
   private get isDry(): boolean {
-    return this.config.contents === 'solid';
+    return this.config.contents === 'solid' || this.inTongs;
+  }
+
+  /** True when the sample is held in tongs over a burner rather than in a vessel. */
+  private get inTongs(): boolean {
+    return this.config.holder === 'tongs';
   }
 
   /** What the reaction will not go without, if anything. */
@@ -172,6 +206,33 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
   get odourNote(): string | null {
     const effect = (this.reaction.effects ?? []).find((e) => e.type === 'odour');
     return effect && effect.type === 'odour' ? effect.note : null;
+  }
+
+  /** Where the reacting sample sits: in the tongs, on the heap, or at the liquid surface. */
+  private sampleY(): number {
+    if (this.inTongs) return SAMPLE_Y;
+    return this.config.contents === 'solid'
+      ? solidHeapTopY(this.config.vesselKind, 1)
+      : liquidSurfaceY(this.config.vesselKind, FILL_FRACTION);
+  }
+
+  /** True when this reaction gives off hydrogen, which is what the pop test identifies. */
+  get evolvesHydrogen(): boolean {
+    return (this.reaction.effects ?? []).some((e) => e.type === 'gasEvolved' && e.substanceId === 'hydrogen');
+  }
+
+  /**
+   * What is in the vessel right now, named — the hover tooltip for the
+   * liquid or the heap. Reads the live composition, so it changes as the
+   * reaction converts one thing into another.
+   */
+  private solidLabel(): string {
+    const present = [...this.vessel.contents().entries()]
+      .filter(([, amount]) => amount > 0.005)
+      .sort((a, b) => b[1] - a[1])
+      .map(([id, amount]) => `${SUBSTANCES[id]?.name ?? id} (${amount.toFixed(2)} mol)`);
+    if (present.length === 0) return 'The vessel is empty.';
+    return `${this.isDry ? 'In the dish' : 'In the vessel'}: ${present.join(', ')}.`;
   }
 
   constructor(config: ReactionVesselBenchConfig, seed: number | string = config.id) {
@@ -218,6 +279,9 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     this.elapsedS = 0;
     this.gasCarry = 0;
     this.dissolvingCarry = 0;
+    this.steamCarry = 0;
+    this.splintS = 0;
+    this.popped = false;
     this.particles.clear();
     this.precipitateSpawned.clear();
   }
@@ -407,7 +471,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
 
     const colour = labToHex(SUBSTANCES[substanceId]?.labColor ?? { l: 96, a: 0, b: 0 });
     const bounds = innerBounds(this.config.vesselKind);
-    const from = this.isDry ? solidHeapTopY(this.config.vesselKind, 1) : floorY(this.config.vesselKind);
+    const from = this.inTongs ? SAMPLE_Y : this.isDry ? solidHeapTopY(this.config.vesselKind, 1) : floorY(this.config.vesselKind);
     while (this.gasCarry >= 1) {
       this.particles.spawn({
         x: this.rng.range(bounds.minX, bounds.maxX),
@@ -417,7 +481,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
         r: this.rng.range(1.5, 3),
         fill: colour,
         opacity: 0.75,
-        tag: GAS,
+        tag: BUOYANT,
         // Long enough to clear the mouth of the tube when there is no liquid
         // holding them back.
         lifetime: this.isDry ? this.rng.range(1.6, 2.6) : this.rng.range(0.8, 1.6),
@@ -426,7 +490,64 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     }
   }
 
+  /**
+   * Steam off a mixture that has got hot enough to produce it.
+   *
+   * This is the visible half of an exothermic reaction. A temperature readout
+   * climbing is a number changing, not a demonstration — slaking quicklime,
+   * sodium in water and the thermit reaction all visibly steam or smoke, and
+   * that is what a class actually sees. Below `STEAMING_ABOVE_C` nothing is
+   * emitted, because a reaction that warms by three degrees does not steam and
+   * pretending otherwise would be the same overstatement in the other
+   * direction.
+   */
+  private emitSteam(dt: number): void {
+    const over = this.vessel.temperatureC - STEAMING_ABOVE_C;
+    if (over <= 0) return;
+
+    this.steamCarry += Math.min(1, over / 40) * STEAM_PER_SECOND * dt;
+    if (this.steamCarry < 1) return;
+
+    const bounds = innerBounds(this.config.vesselKind);
+    const from = this.sampleY();
+    while (this.steamCarry >= 1) {
+      this.particles.spawn({
+        x: this.rng.range(bounds.minX, bounds.maxX),
+        y: from - this.rng.range(0, 8),
+        vx: this.rng.range(-8, 8),
+        vy: -this.rng.range(10, 24),
+        r: this.rng.range(3, 6.5),
+        fill: '#e8eef6',
+        opacity: 0.55,
+        tag: BUOYANT,
+        lifetime: this.rng.range(1.4, 2.4),
+      });
+      this.steamCarry -= 1;
+    }
+  }
+
+  /**
+   * Hold a lit splint to the mouth of the tube.
+   *
+   * The squeaky pop is the standard identification for hydrogen, and it is an
+   * action a student performs rather than something that happens on its own —
+   * so it is a button, and it only does anything while there is hydrogen there
+   * to burn.
+   */
+  popTest(): void {
+    if (!this.evolvesHydrogen) return;
+    this.splintS = 1.4;
+    this.popped = this.reacting;
+  }
+
+  /** True for the moment after a successful pop test, for the view to sound. */
+  get justPopped(): boolean {
+    return this.popped && this.splintS > 1.2;
+  }
+
   protected onStep(dt: number): void {
+    if (this.splintS > 0) this.splintS = Math.max(0, this.splintS - dt);
+
     if (!this.mixed) {
       this.syncPremixVessel();
     } else if (this.reacting) {
@@ -452,6 +573,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
       // shades of the same solid.
       this.recolourPrecipitate();
     }
+    this.emitSteam(dt);
 
     const bounds = innerBounds(this.config.vesselKind);
     const surfaceY = liquidSurfaceY(this.config.vesselKind, FILL_FRACTION);
@@ -461,13 +583,13 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
       // else — grains of precipitate, specks of dissolving salt — goes down.
       // Applying one gravity to both made a fizzing reaction produce bubbles
       // that climbed a few units and sank again.
-      onlyWhere(notTagged(GAS), gravity(90)),
-      onlyWhere(tagged(GAS), gravity(-BUOYANCY)),
+      onlyWhere(notTagged(BUOYANT), gravity(90)),
+      onlyWhere(tagged(BUOYANT), gravity(-BUOYANCY)),
       brownianJitter(4),
       drag(1.2),
       // A bubble that reaches the bottom has not settled there; it is on its
       // way up.
-      onlyWhere(notTagged(GAS), settleFloor(floor, 3)),
+      onlyWhere(notTagged(BUOYANT), settleFloor(floor, 3)),
       // Finite-lifetime particles (gas bubbles, dissolving specks) ramp out
       // instead of blinking away on the frame their age passes their lifetime.
       fadeOut(0.45),
@@ -475,10 +597,12 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
       // of the stage and they fade out in the open air instead of piling up
       // against an invisible lid.
       confineBox({
-        minX: bounds.minX,
-        maxX: bounds.maxX,
+        // Burning in the open air, the fumes are not in a vessel at all, so
+        // they spread across the stage instead of up a narrow tube.
+        minX: this.inTongs ? 20 : bounds.minX,
+        maxX: this.inTongs ? 300 : bounds.maxX,
         minY: this.isDry ? -60 : surfaceY - 40,
-        maxY: floor,
+        maxY: this.inTongs ? 300 : floor,
       }),
       integrate,
     ]);
@@ -505,6 +629,9 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     this.targetExtentMol = 0;
     this.gasCarry = 0;
     this.dissolvingCarry = 0;
+    this.steamCarry = 0;
+    this.splintS = 0;
+    this.popped = false;
     this.limitingReagentId = null;
     this.premixSignature = '';
     this.syncPremixVessel();
@@ -637,13 +764,167 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     if (!effect || effect.type !== 'flame' || !this.reacting) return [];
     const kind = this.config.vesselKind;
     const centreX = vesselCentreX(kind);
-    const seat = this.isDry ? solidHeapTopY(kind, 1) : liquidSurfaceY(kind, FILL_FRACTION);
+    const seat = this.sampleY();
     // Brightest in the middle of the burn and fading at both ends, so it reads
     // as catching and then dying down rather than switching on and off.
     const intensity = Math.sin(Math.PI * this.progress) * 0.75 + 0.25;
     return [
       { type: 'circle', id: 'reaction-flame-glow', cx: centreX, cy: seat, r: 46 * intensity, fill: effect.colourHex, opacity: 0.28 * intensity },
       { type: 'circle', id: 'reaction-flame-core', cx: centreX, cy: seat, r: 17 * intensity, fill: effect.colourHex, opacity: 0.95 },
+    ];
+  }
+
+  /**
+   * A thermometer standing in the mixture, whose column tracks the real
+   * temperature.
+   *
+   * Drawn whenever the reaction has a temperature to change, so that an
+   * exothermic reaction has something a class can *watch* rather than only a
+   * number in a side panel. It is also the only honest way to show a rise of
+   * three degrees — too small to steam, too small to see any other way, and
+   * still the entire point of the neutralisation entry.
+   */
+  private thermometer(): SceneNode[] {
+    if (!(this.reaction.effects ?? []).some((e) => e.type === 'tempDelta')) return [];
+    const { x, top, bottom, minC, maxC } = THERMOMETER;
+    const temperature = this.vessel.temperatureC;
+    const fraction = Math.max(0, Math.min(1, (temperature - minC) / (maxC - minC)));
+    const columnTop = bottom - (bottom - top) * fraction;
+
+    return [
+      { type: 'rect', id: 'thermo-stem', x: x - 5, y: top - 6, width: 10, height: bottom - top + 12, rx: 5, fill: 'var(--surface-raised)', stroke: 'var(--border-strong)', strokeWidth: 1.5 },
+      {
+        type: 'rect',
+        id: 'thermo-column',
+        x: x - 2.5,
+        y: columnTop,
+        width: 5,
+        height: bottom - columnTop,
+        fill: 'var(--sci-heat)',
+        label: `Thermometer: ${temperature.toFixed(1)} °C.`,
+      },
+      {
+        type: 'circle',
+        id: 'thermo-bulb',
+        cx: x,
+        cy: bottom + 8,
+        r: 9,
+        fill: 'var(--sci-heat)',
+        stroke: 'var(--border-strong)',
+        strokeWidth: 1.5,
+        label: `Thermometer: ${temperature.toFixed(1)} °C. It started at 25 °C.`,
+      },
+      { type: 'text', id: 'thermo-reading', x, y: bottom + 34, text: `${temperature.toFixed(1)}°C`, fontSize: 11, fill: 'var(--text-secondary)', textAnchor: 'middle' },
+    ];
+  }
+
+  /**
+   * The lit splint of the pop test, and the pop itself.
+   *
+   * Only ever drawn for a reaction that gives off hydrogen, and it only pops
+   * while the reaction is actually running — bring the splint to a tube that
+   * has finished and nothing happens, which is the honest result and worth
+   * discovering.
+   */
+  private splint(): SceneNode[] {
+    if (this.splintS <= 0) return [];
+    const kind = this.config.vesselKind;
+    const centreX = vesselCentreX(kind);
+    const mouthY = vesselMouthY(kind);
+    const fade = Math.min(1, this.splintS / 1.4);
+
+    const nodes: SceneNode[] = [
+      { type: 'rect', id: 'splint-stick', x: centreX + 16, y: mouthY - 30, width: 44, height: 5, rx: 2, fill: '#a4763c', transform: `rotate(28 ${centreX + 16} ${mouthY - 30})`, label: 'A lit wooden splint, held at the mouth of the tube.' },
+      { type: 'circle', id: 'splint-flame', cx: centreX + 14, cy: mouthY - 22, r: 5, fill: 'var(--sci-light-ray)' },
+    ];
+
+    if (this.popped) {
+      // A short bright burst: the hydrogen at the mouth burning all at once.
+      const burst = 10 + (1 - fade) * 34;
+      nodes.push(
+        { type: 'circle', id: 'pop-burst', cx: centreX, cy: mouthY - 10, r: burst, fill: 'var(--sci-light-ray)', opacity: 0.55 * fade },
+        {
+          type: 'text',
+          id: 'pop-caption',
+          x: centreX,
+          y: mouthY - 40,
+          text: 'squeaky pop!',
+          fontSize: 14,
+          fontWeight: 700,
+          fill: 'var(--sci-heat)',
+          textAnchor: 'middle',
+          opacity: fade,
+          label: 'Hydrogen burns explosively in a small amount of air, making the characteristic squeaky pop. That is the test for hydrogen.',
+        },
+      );
+    } else {
+      nodes.push({
+        type: 'text',
+        id: 'pop-caption',
+        x: centreX,
+        y: mouthY - 40,
+        text: 'no pop — no hydrogen here',
+        fontSize: 12,
+        fill: 'var(--text-tertiary)',
+        textAnchor: 'middle',
+        opacity: fade,
+      });
+    }
+    return nodes;
+  }
+
+  /**
+   * A pair of tongs holding a strip of metal in the flame — Activity 1.1.
+   *
+   * Drawn instead of a vessel, because there is not one: the ribbon burns in
+   * the open air over a burner, and its product leaves as fumes rather than
+   * collecting anywhere. The ribbon shortens as it is consumed, which is the
+   * only place in this template where the *reagent* visibly runs out.
+   */
+  private tongs(): SceneNode[] {
+    const kind = this.config.vesselKind;
+    const centreX = vesselCentreX(kind);
+    const y = SAMPLE_Y;
+    const remaining = this.mixed ? Math.max(0.12, 1 - this.progress) : 1;
+    const halfRibbon = 26 * remaining;
+
+    return [
+      // Arms, meeting at a pivot to the left of the sample.
+      {
+        type: 'path',
+        id: 'tongs-upper',
+        d: `M 22 ${y - 46} L ${centreX - 96} ${y - 30} L ${centreX - 30} ${y - 6}`,
+        stroke: 'var(--sci-conductor)',
+        strokeWidth: 6,
+        fill: 'none',
+        strokeLinecap: 'round',
+        label: 'Tongs — the ribbon is held in them, not in the hand: it burns fiercely and the tongs get hot.',
+      },
+      {
+        type: 'path',
+        id: 'tongs-lower',
+        d: `M 22 ${y - 18} L ${centreX - 96} ${y - 30} L ${centreX - 30} ${y + 6}`,
+        stroke: 'var(--sci-conductor)',
+        strokeWidth: 6,
+        fill: 'none',
+        strokeLinecap: 'round',
+        label: 'Tongs — the ribbon is held in them, not in the hand: it burns fiercely and the tongs get hot.',
+      },
+      { type: 'circle', id: 'tongs-pivot', cx: centreX - 96, cy: y - 30, r: 5, fill: 'var(--border-strong)' },
+      // The ribbon itself, shortening as it burns away.
+      {
+        type: 'rect',
+        id: 'sample-ribbon',
+        x: centreX - 30,
+        y: y - 3,
+        width: halfRibbon * 2,
+        height: 6,
+        rx: 2,
+        fill: this.vessel.appearance().solidColorHex,
+        stroke: 'var(--border-strong)',
+        strokeWidth: 1,
+        label: 'The magnesium ribbon. Clean it with sandpaper first — the oxide coating on it would otherwise stop it catching.',
+      },
     ];
   }
 
@@ -658,6 +939,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
           type: 'path',
           id: 'vessel-solid',
           d: solidHeapPath(kind, 1),
+          label: this.solidLabel(),
           // The bulk colour, so heating green crystals to red-brown oxide
           // sweeps the heap itself rather than tinting a liquid that is not
           // there.
@@ -667,7 +949,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     }
 
     return [
-      { type: 'path', id: 'vessel-liquid', d: liquidFillPath(kind, FILL_FRACTION), fill: this.liquidColourHex(appearance.fillColorHex) },
+      { type: 'path', id: 'vessel-liquid', d: liquidFillPath(kind, FILL_FRACTION), fill: this.liquidColourHex(appearance.fillColorHex), label: this.solidLabel() },
       {
         type: 'path',
         id: 'vessel-turbidity',
@@ -691,10 +973,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
 
   getScene(_alpha: number): readonly SceneNode[] {
     const kind = this.config.vesselKind;
-    const surfaceAnchor = {
-      x: vesselCentreX(kind),
-      y: this.isDry ? solidHeapTopY(kind, 1) : liquidSurfaceY(kind, FILL_FRACTION),
-    };
+    const surfaceAnchor = { x: vesselCentreX(kind), y: this.sampleY() };
 
     this.anchors.publishAll({
       liquidSurface: { position: surfaceAnchor },
@@ -722,10 +1001,24 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
 
     return [
       group('apparatus', this.apparatus()),
-      group('vessel', [
+      group(
+        'vessel',
+        this.inTongs
+          ? this.tongs()
+          : [
         ...this.contents(),
-        { type: 'path', id: 'vessel-outline', d: vesselOutlinePath(kind), stroke: 'var(--border-strong)', strokeWidth: 2.5, fill: 'none', strokeLinecap: 'round' },
-      ]),
+        {
+          type: 'path',
+          id: 'vessel-outline',
+          d: vesselOutlinePath(kind),
+          stroke: 'var(--border-strong)',
+          strokeWidth: 2.5,
+          fill: 'none',
+          strokeLinecap: 'round',
+          label: kind === 'beaker' ? 'A beaker.' : 'A test tube.',
+        },
+            ],
+      ),
       {
         type: 'particle-layer',
         id: 'reaction-particles',
@@ -733,6 +1026,8 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
         particles: this.particles.toInstances(),
       },
       group('reaction-flame', this.flame()),
+      group('thermometer', this.thermometer()),
+      group('pop-test', this.splint()),
       ...annotations,
     ];
   }

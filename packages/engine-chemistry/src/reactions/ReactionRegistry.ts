@@ -101,6 +101,10 @@ export const REACTIONS: Record<string, Reaction> = {
       { type: 'flame', colourHex: '#ffffff' },
       { type: 'tempDelta', celsius: 40 },
       { type: 'colourChange', fromHex: '#b8bcc4', toHex: '#f4f4f0' },
+      // The dense white fumes of Activity 1.1. Magnesium oxide is a solid, but
+      // it leaves the burning ribbon as a cloud of smoke rather than staying
+      // where it formed, so it is emitted rather than settled.
+      { type: 'gasEvolved', substanceId: 'magnesiumOxide' },
     ],
   },
 
@@ -279,7 +283,13 @@ export const REACTIONS: Record<string, Reaction> = {
       { substanceId: 'water', coefficient: 3 },
     ],
     products: [{ substanceId: 'gypsum', coefficient: 2 }],
-    effects: [{ type: 'tempDelta', celsius: 8 }],
+    effects: [
+      { type: 'tempDelta', celsius: 8 },
+      // Setting *is* a solid appearing: the slurry visibly thickens and goes
+      // hard. Without this the only sign anything happened would be the
+      // thermometer, which is not what setting looks like.
+      { type: 'precipitate', substanceId: 'gypsum' },
+    ],
   },
 
   // ------------------------------------------------------------------

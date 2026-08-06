@@ -13,7 +13,7 @@ import {
 import { buildAnnotationScene } from '@sci/engine-annotate';
 import { type ParamSchema, type SceneNode, SimulationEngine, group } from '@sci/kernel';
 import type { CurveType, RayOpticsBenchConfig } from './config.js';
-import { BENCH, elementLabel, lensSymbolPaths, mirrorArcPath, mirrorHatchLines, planeMirrorPath, toScreen } from './geometry.js';
+import { BENCH, elementDescription, elementLabel, lensBodyPath, lensSymbolPaths, mirrorArcPath, mirrorHatchLines, planeMirrorPath, toScreen } from './geometry.js';
 
 export interface RayOpticsBenchState {
   readonly u: number;
@@ -250,14 +250,26 @@ export class RayOpticsBenchSim extends SimulationEngine<ParamSchema, RayOpticsBe
       strokeDasharray: ray.virtual ? '5 4' : undefined,
       fill: 'none',
       strokeLinecap: 'round',
+      label: ray.virtual
+        ? 'A dashed ray: light does not really travel here. It is where the eye traces the rays back to, which is why the image is virtual.'
+        : 'A principal ray — one of the standard construction rays whose path through the element is known in advance.',
     }));
 
+    const describeElement = elementDescription(this.config.elementKind, curveType);
     const elementNodes: SceneNode[] =
       this.config.elementKind === 'plane-mirror'
-        ? [{ type: 'path', id: 'element-plane-mirror', d: planeMirrorPath(), stroke: 'var(--brand-500)', strokeWidth: 3, fill: 'none' }]
+        ? [{ type: 'path', id: 'element-plane-mirror', d: planeMirrorPath(), stroke: 'var(--brand-500)', strokeWidth: 3, fill: 'none', label: describeElement }]
         : this.config.elementKind === 'curved-mirror'
           ? [
-              { type: 'path', id: 'element-mirror-arc', d: mirrorArcPath(curveType ?? 'concave'), stroke: 'var(--brand-500)', strokeWidth: 2.5, fill: 'none' },
+              {
+                type: 'path',
+                id: 'element-mirror-arc',
+                d: mirrorArcPath(curveType ?? 'concave'),
+                stroke: 'var(--brand-500)',
+                strokeWidth: 2.5,
+                fill: 'none',
+                label: describeElement,
+              },
               ...mirrorHatchLines(curveType ?? 'concave').map((line, i) => ({
                 type: 'line' as const,
                 id: `element-hatch-${i}`,
@@ -266,20 +278,69 @@ export class RayOpticsBenchSim extends SimulationEngine<ParamSchema, RayOpticsBe
                 strokeWidth: 1,
               })),
             ]
-          : lensSymbolPaths(curveType ?? 'convex').map((d, i) => ({
-              type: 'path' as const,
-              id: `element-lens-${i}`,
-              d,
-              stroke: 'var(--brand-500)',
-              strokeWidth: i === 0 ? 2.5 : 2,
-              fill: 'none',
-            }));
+          : [
+              // The glass itself, under the symbol. Opaque rather than tinted:
+              // a lens you can see the rays *through* reads as a coloured
+              // region rather than as an object in the beam.
+              {
+                type: 'path' as const,
+                id: 'element-lens-body',
+                d: lensBodyPath(curveType ?? 'convex'),
+                fill: 'var(--sci-glass, #cfe3f7)',
+                stroke: 'var(--brand-500)',
+                strokeWidth: 1.5,
+                label: describeElement,
+              },
+              ...lensSymbolPaths(curveType ?? 'convex').map((d, i) => ({
+                type: 'path' as const,
+                id: `element-lens-${i}`,
+                d,
+                stroke: 'var(--brand-500)',
+                strokeWidth: i === 0 ? 2.5 : 2,
+                fill: 'none',
+                label: describeElement,
+              })),
+            ];
 
     const focusMarkers: SceneNode[] = [
-      { type: 'circle', id: 'centre-tick', cx: centre.x, cy: centre.y, r: 2, fill: 'var(--text-tertiary)' },
-      ...(focus ? [{ type: 'circle' as const, id: 'focus-tick', cx: focus.x, cy: focus.y, r: 2, fill: 'var(--text-tertiary)' }] : []),
-      ...(farFocus ? [{ type: 'circle' as const, id: 'far-focus-tick', cx: farFocus.x, cy: farFocus.y, r: 2, fill: 'var(--text-tertiary)' }] : []),
-      ...(centreOfCurvature ? [{ type: 'circle' as const, id: 'coc-tick', cx: centreOfCurvature.x, cy: centreOfCurvature.y, r: 2, fill: 'var(--text-tertiary)' }] : []),
+      {
+        type: 'circle',
+        id: 'centre-tick',
+        cx: centre.x,
+        cy: centre.y,
+        r: 2,
+        fill: 'var(--text-tertiary)',
+        label: this.config.elementKind === 'lens' ? 'Optical centre (O) — a ray through here passes straight on, undeviated.' : 'Pole (P) — the centre of the reflecting surface. All distances are measured from here.',
+      },
+      ...(focus
+        ? [
+            {
+              type: 'circle' as const,
+              id: 'focus-tick',
+              cx: focus.x,
+              cy: focus.y,
+              r: 2,
+              fill: 'var(--text-tertiary)',
+              label: 'Principal focus (F) — where rays parallel to the axis meet, or appear to come from. Its distance from the centre is the focal length.',
+            },
+          ]
+        : []),
+      ...(farFocus
+        ? [{ type: 'circle' as const, id: 'far-focus-tick', cx: farFocus.x, cy: farFocus.y, r: 2, fill: 'var(--text-tertiary)', label: 'The second principal focus — a lens has one on each side, both at the focal length.' }]
+        : []),
+      ...(centreOfCurvature
+        ? [
+            {
+              type: 'circle' as const,
+              id: 'coc-tick',
+              cx: centreOfCurvature.x,
+              cy: centreOfCurvature.y,
+              r: 2,
+              fill: 'var(--text-tertiary)',
+              label: 'Centre of curvature (C) — the centre of the sphere the mirror is a piece of, at twice the focal length.',
+            },
+          ]
+        : []),
     ];
 
     const labels = [
@@ -313,6 +374,7 @@ export class RayOpticsBenchSim extends SimulationEngine<ParamSchema, RayOpticsBe
           stroke: 'var(--border-strong)',
           strokeWidth: 1,
           strokeDasharray: '4 4',
+          label: 'Principal axis — the line through the centre of the element, perpendicular to it. Every distance in the formula is measured along here.',
         },
       ]),
       group('element', [...elementNodes, ...focusMarkers]),
@@ -328,6 +390,7 @@ export class RayOpticsBenchSim extends SimulationEngine<ParamSchema, RayOpticsBe
           stroke: 'var(--brand-600)',
           strokeWidth: 2.5,
           markerEnd: 'url(#sci-arrowhead)',
+          label: `The object, ${values.objectDistance as number} cm from the element and ${values.objectHeight as number} cm tall.`,
         },
       ]),
       ...(imageTip && imageBase
@@ -344,6 +407,9 @@ export class RayOpticsBenchSim extends SimulationEngine<ParamSchema, RayOpticsBe
                 strokeWidth: 2.5,
                 strokeDasharray: image.real ? undefined : '5 4',
                 markerEnd: 'url(#sci-arrowhead)',
+                label: image.real
+                  ? 'A real image — the rays actually meet here, so it could be caught on a screen. Real images are inverted.'
+                  : 'A virtual image — the rays only appear to come from here, so no screen can catch it. Virtual images are erect. It is drawn dashed for that reason.',
               },
             ]),
           ]

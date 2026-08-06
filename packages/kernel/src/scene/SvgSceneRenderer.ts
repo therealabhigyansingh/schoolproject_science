@@ -77,11 +77,17 @@ export class SvgSceneRenderer {
       const el = this.getOrCreateElement(node);
       this.applyAttributes(el, node);
 
+      // A labelled group carries its `<title>` as its first child, and that
+      // has to stay first for the browser to treat it as the group's name.
+      // So "the head of the child list" means after the title, and a child
+      // sitting immediately after it counts as being first.
+      const titleEl = parentEl.firstElementChild?.tagName === 'title' ? parentEl.firstElementChild : null;
       const wantedPrev = previousSibling;
-      const actualPrev = el.previousElementSibling;
+      const actualPrev = el.previousElementSibling === titleEl ? null : el.previousElementSibling;
       if (el.parentElement !== parentEl || actualPrev !== wantedPrev) {
         if (wantedPrev === null) {
-          parentEl.insertBefore(el, parentEl.firstChild);
+          if (titleEl) titleEl.after(el);
+          else parentEl.insertBefore(el, parentEl.firstChild);
         } else {
           wantedPrev.after(el);
         }
@@ -147,6 +153,35 @@ export class SvgSceneRenderer {
     return el;
   }
 
+  /**
+   * Attaches (or removes) the hover tooltip for a node.
+   *
+   * An SVG `<title>` must be the element's *first* child to be treated as its
+   * accessible name, and it has to be reused rather than recreated — this runs
+   * every frame, and replacing the element under the pointer would make the
+   * browser dismiss and re-show the tooltip continuously.
+   *
+   * Labelled shapes also opt into pointer events, since the default
+   * `pointer-events: none` a stage may set would stop the tooltip appearing at
+   * all, and a `fill="none"` outline is only hoverable on its stroke.
+   */
+  private applyLabel(el: SVGElement, label: string | undefined): void {
+    const existing = el.firstElementChild?.tagName === 'title' ? (el.firstElementChild as SVGTitleElement) : null;
+
+    if (label === undefined) {
+      existing?.remove();
+      return;
+    }
+    if (existing) {
+      if (existing.textContent !== label) existing.textContent = label;
+      return;
+    }
+    const title = document.createElementNS(SVG_NS, 'title');
+    title.textContent = label;
+    el.insertBefore(title, el.firstChild);
+    el.setAttribute('pointer-events', 'visiblePainted');
+  }
+
   private applyAttributes(el: SVGElement, node: SceneNode): void {
     if (node.className !== undefined) el.setAttribute('class', node.className);
     else el.removeAttribute('class');
@@ -159,6 +194,7 @@ export class SvgSceneRenderer {
     else el.removeAttribute('transform');
 
     if (node.interactive) el.setAttribute('pointer-events', 'auto');
+    this.applyLabel(el, node.label);
 
     switch (node.type) {
       case 'group':
