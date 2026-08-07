@@ -3,28 +3,29 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  min-height: 32px;
 }
 
 .sci-toggle__label {
-  font-size: 13px;
-  color: var(--text-secondary);
-  font-weight: 500;
+  font-size: 14px;
+  color: var(--text-primary);
+  font-weight: 600;
 }
 
 .sci-toggle__switch {
   position: relative;
-  width: 36px;
-  height: 20px;
+  width: 48px;
+  height: 28px;
   border-radius: var(--radius-full);
   border: none;
   background: var(--neutral-300);
   cursor: pointer;
-  transition: background var(--motion-fast) var(--motion-ease-out);
+  transition: background var(--motion-base) var(--motion-ease-out);
   flex-shrink: 0;
 }
 
 .sci-toggle__switch[data-checked='true'] {
-  background: var(--brand-500);
+  background: var(--brand-600);
 }
 
 .sci-toggle__switch:disabled {
@@ -34,21 +35,21 @@
 
 .sci-toggle__thumb {
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
-  background: var(--surface-raised);
+  background: var(--neutral-0);
   box-shadow: var(--shadow-sm);
-  transition: transform var(--motion-fast) var(--motion-ease-out);
+  transition: transform var(--motion-base) var(--motion-ease-out);
 }
 
 .sci-toggle__switch[data-checked='true'] .sci-toggle__thumb {
-  transform: translateX(16px);
+  transform: translateX(20px);
 }
 
 .sci-toggle__switch:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 40%, transparent);
+  box-shadow: var(--shadow-focus);
 }

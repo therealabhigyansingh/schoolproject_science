@@ -2,8 +2,11 @@
  * Classroom / smart-board mode (PLAN.md §6.8). This is the DEFAULT layout,
  * not an opt-in "teacher mode" bolted onto a consumer-first design — there
  * is no separate mobile-first mode to fall back to at this project's scale.
- * Larger type and higher contrast so the app reads clearly from the back of
- * a classroom on a shared display.
+ *
+ * Since the redesign the components carry classroom sizing themselves — a
+ * 44-pixel button and a 24-pixel slider thumb are the base, not an override.
+ * What is left here is the page-level scale: the root font size everything
+ * else is measured against, and the reading rhythm of running text.
  */
 :root {
   font-size: 17px;
@@ -11,32 +14,16 @@
 
 body {
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-.sci-panel__title {
-  font-size: 16px;
-}
-
-.sci-button {
-  height: 40px;
-  font-size: 14px;
-}
-
-.sci-slider__track {
-  height: 8px;
-}
-
-.sci-slider__track::-webkit-slider-thumb {
-  width: 22px;
-  height: 22px;
-}
-
-.sci-slider__label,
-.sci-select__label,
-.sci-toggle__label {
-  font-size: 14px;
-}
-
-.sci-readout__value {
-  font-size: 16px;
+/*
+ * Long-form text is set a little looser and a little larger than the interface
+ * around it, because the explanation panel is the part that gets read out to a
+ * room rather than glanced at.
+ */
+.sci-explanation__concept,
+.sci-explanation__points li {
+  max-width: 78ch;
 }

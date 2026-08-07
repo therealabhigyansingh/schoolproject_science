@@ -1,0 +1,38 @@
+/*
+ * A small status chip. Colour is never the only signal — each tone comes with
+ * its own icon and its own words, because roughly one boy in twelve in the
+ * class this is being demonstrated to cannot tell the green one from the grey
+ * one by hue.
+ */
+.sci-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 3px var(--space-3) 3px var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  width: fit-content;
+}
+
+.sci-badge--ready {
+  background: var(--status-ready-bg);
+  color: var(--status-ready-text);
+}
+
+.sci-badge--planned {
+  background: var(--status-planned-bg);
+  color: var(--status-planned-text);
+}
+
+.sci-badge--showcase {
+  background: var(--status-showcase-bg);
+  color: var(--status-showcase-text);
+}
+
+.sci-badge--info {
+  background: var(--info-bg);
+  color: var(--info-text);
+}

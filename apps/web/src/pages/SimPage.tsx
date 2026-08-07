@@ -20,8 +20,9 @@ import {
 } from '@sci/compositions';
 import { chapterById, entryById } from '@sci/content';
 import { type SimRegistryEntry, getSimEntry } from '@sci/sims';
-import { ExplanationPanel, Panel } from '@sci/ui';
+import { Badge, ExplanationPanel, Icon, Panel } from '@sci/ui';
 import { Link, useParams } from 'react-router-dom';
+import './SimPage.css';
 
 /**
  * The one place a template name becomes a component. The `never` fallthrough
@@ -63,9 +64,16 @@ export function SimPage() {
 
   if (!catalogEntry) {
     return (
-      <div style={{ padding: 'var(--space-8)' }}>
-        <p>Unknown simulation "{id}".</p>
-        <Link to="/">← Home</Link>
+      <div className="sim-page">
+        <Panel title="We could not find that one" className="sim-page__stub">
+          <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
+            There is no simulation with the code "{id}". It may have been renamed. Go back to the start and pick it from the list.
+          </p>
+          <Link to="/" className="page__back">
+            <Icon name="home" size={18} />
+            Back to the start
+          </Link>
+        </Panel>
       </div>
     );
   }
@@ -74,13 +82,15 @@ export function SimPage() {
 
   if (!simEntry) {
     return (
-      <div style={{ padding: 'var(--space-8)', maxWidth: 720, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-        <Link to={backHref} style={{ fontSize: 13, color: 'var(--text-link)' }}>
-          ← Back to {chapter?.title ?? 'chapter'}
+      <div className="sim-page">
+        <Link to={backHref} className="page__back">
+          <Icon name="back" size={18} />
+          Back to {chapter?.title ?? 'chapter'}
         </Link>
-        <Panel title={catalogEntry.title}>
-          <p style={{ margin: 0, color: 'var(--text-secondary)' }}>{catalogEntry.summary}</p>
-          <p style={{ margin: 0, fontSize: 13, color: 'var(--text-tertiary)' }}>
+        <Panel title={catalogEntry.title} className="sim-page__stub">
+          <Badge tone="planned">Planned</Badge>
+          <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 15, lineHeight: 1.6 }}>{catalogEntry.summary}</p>
+          <p style={{ margin: 0, fontSize: 14, color: 'var(--text-tertiary)' }}>
             This simulation is planned but not yet built — see docs/SIMULATION-INVENTORY.md. NCERT reference: {catalogEntry.ncertRef}
           </p>
         </Panel>
@@ -96,10 +106,21 @@ export function SimPage() {
     // viewport, overflows its box and paints on top of whatever follows
     // instead. Letting the page grow to its natural height is what makes
     // .app-shell__main actually scroll.
-    <div style={{ padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-      <Link to={backHref} style={{ fontSize: 13, color: 'var(--text-link)' }}>
-        ← Back to {chapter?.title ?? 'chapter'}
-      </Link>
+    <div className="sim-page">
+      <div className="sim-page__bar">
+        <Link to={backHref} className="page__back">
+          <Icon name="back" size={18} />
+          Back to {chapter?.title ?? 'chapter'}
+        </Link>
+        <Badge tone="ready">Ready to demonstrate</Badge>
+      </div>
+      <p className="sim-page__hint">
+        <Icon name="book" size={20} />
+        <span>
+          Move the sliders on the right to change the setup — the drawing and the numbers update as you go. Press Play to start it, and Start over
+          to put everything back. The explanation underneath is written to be read aloud.
+        </span>
+      </p>
       <TemplateView entry={simEntry} />
       <ExplanationPanel explanation={simEntry.explanation} />
     </div>

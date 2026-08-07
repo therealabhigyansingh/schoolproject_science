@@ -1,5 +1,5 @@
 import { SceneStage, type SceneStageHandle, useLiveReadouts, useSimulationLoop } from '@sci/kernel/react';
-import { Panel, ParamControls, PlaybackControls, Readout } from '@sci/ui';
+import { Panel, ParamControls, PlaybackControls, Readout, SimCaption } from '@sci/ui';
 import { useMemo, useRef, useSyncExternalStore } from 'react';
 import type { PlotBenchConfig } from './config.js';
 import { PLOT_STAGE, PlotBenchSim } from './PlotBenchSim.js';
@@ -33,7 +33,7 @@ export function PlotBenchView({ config }: PlotBenchViewProps) {
           <SceneStage ref={stageRef} viewBox={[0, 0, PLOT_STAGE.viewBoxWidth, PLOT_STAGE.viewBoxHeight]} ariaLabel={sim.describeState()} />
         </div>
         <PlaybackControls controls={controls} />
-        {config.hint ? <p style={{ fontSize: 13, color: 'var(--text-tertiary)', margin: 0 }}>{config.hint}</p> : null}
+        <SimCaption hints={[config.hint]} />
       </Panel>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>

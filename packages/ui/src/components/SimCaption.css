@@ -1,0 +1,44 @@
+.sci-caption {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/*
+ * The running commentary: a sentence the simulation writes about itself, which
+ * changes as it runs. Set at reading size rather than caption size, because it
+ * is the thing a teacher glances at to check the demonstration is doing what
+ * they just said it would.
+ */
+.sci-caption__state {
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+/*
+ * The hint: a fixed line of encouragement about what to try. Tinted and marked
+ * with a star so it is plainly an aside rather than another readout — someone
+ * who has used this screen before can skip it every time without having to
+ * read it to find out that they can.
+ */
+.sci-caption__hint {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--hint-bg);
+  border: 1px solid var(--hint-border);
+  color: var(--hint-text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.sci-caption__hint svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--hint-text);
+}

@@ -1,0 +1,92 @@
+.subject-card {
+  height: 100%;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-6);
+  text-align: center;
+  align-items: center;
+}
+
+/*
+ * A large tinted disc rather than a bare glyph. At this size the icon reads
+ * across a room, and the disc gives each subject a shape of its own to be
+ * recognised by before the word is read.
+ */
+.subject-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  border-radius: var(--radius-full);
+  background: var(--info-bg);
+  color: var(--text-link);
+  margin-bottom: var(--space-2);
+  transition:
+    background var(--motion-base) var(--motion-ease-out),
+    color var(--motion-base) var(--motion-ease-out),
+    transform var(--motion-base) var(--motion-ease-out);
+}
+
+.subject-card:hover .subject-card__icon {
+  background: var(--brand-600);
+  color: var(--text-on-brand);
+  transform: scale(1.05);
+}
+
+.subject-card__label {
+  font-size: 22px;
+  font-weight: 700;
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.subject-card__blurb {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.subject-card__count {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+
+/*
+ * A written-out "Open Physics" at the foot of the card. The card is entirely
+ * clickable, but a card that is a link looks exactly like a card that is not,
+ * and this is the line that settles it without anyone having to hover to find
+ * out.
+ */
+.subject-card__go {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  /* Pushed to the foot of the card, so three cards with blurbs of different
+     lengths still line their call-to-action up along one row. */
+  margin-top: auto;
+  padding-top: var(--space-4);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--brand-700);
+}
+
+.subject-card:hover .subject-card__go svg {
+  transform: translateX(3px);
+}
+
+.subject-card__go svg {
+  transition: transform var(--motion-base) var(--motion-ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .subject-card__icon,
+  .subject-card__go svg {
+    transition: none;
+  }
+  .subject-card:hover .subject-card__icon,
+  .subject-card:hover .subject-card__go svg {
+    transform: none;
+  }
+}

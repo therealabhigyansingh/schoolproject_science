@@ -1,7 +1,7 @@
 .sci-slider {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
 }
 
 .sci-slider__row {
@@ -12,16 +12,25 @@
 }
 
 .sci-slider__label {
-  font-size: 13px;
-  color: var(--text-secondary);
-  font-weight: 500;
+  font-size: 14px;
+  color: var(--text-primary);
+  font-weight: 600;
 }
 
+/*
+ * The live value gets the blue and a tinted pill, because it is the number the
+ * class is being asked to watch. Tabular figures so it does not jitter sideways
+ * as it counts.
+ */
 .sci-slider__value {
   font-family: var(--font-mono);
   font-feature-settings: var(--font-numeric-feature);
   font-size: 13px;
-  color: var(--text-primary);
+  font-weight: 600;
+  color: var(--info-text);
+  background: var(--info-bg);
+  border-radius: var(--radius-full);
+  padding: 2px var(--space-2);
   white-space: nowrap;
 }
 
@@ -29,9 +38,15 @@
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 6px;
+  height: 8px;
   border-radius: var(--radius-full);
-  background: linear-gradient(to right, var(--brand-400) 0%, var(--brand-400) var(--sci-slider-fill, 50%), var(--neutral-200) var(--sci-slider-fill, 50%), var(--neutral-200) 100%);
+  background: linear-gradient(
+    to right,
+    var(--brand-500) 0%,
+    var(--brand-500) var(--sci-slider-fill, 50%),
+    var(--neutral-200) var(--sci-slider-fill, 50%),
+    var(--neutral-200) 100%
+  );
   outline: none;
   cursor: pointer;
   transition: background var(--motion-fast) var(--motion-ease-out);
@@ -42,33 +57,35 @@
   opacity: 0.5;
 }
 
+/* Big enough to catch with a finger on a board, or with a marker pen lid. */
 .sci-slider__track::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
-  background: var(--brand-500);
-  border: 2px solid var(--surface-raised);
-  box-shadow: var(--shadow-sm);
+  background: var(--brand-600);
+  border: 3px solid var(--surface-raised);
+  box-shadow: var(--shadow-md);
   cursor: pointer;
-  transition: transform var(--motion-fast) var(--motion-ease-out);
+  transition: transform var(--motion-fast) var(--motion-ease-out), background var(--motion-fast) var(--motion-ease-out);
 }
 
 .sci-slider__track::-webkit-slider-thumb:hover {
-  transform: scale(1.1);
+  transform: scale(1.12);
+  background: var(--brand-700);
 }
 
 .sci-slider__track::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
-  background: var(--brand-500);
-  border: 2px solid var(--surface-raised);
-  box-shadow: var(--shadow-sm);
+  background: var(--brand-600);
+  border: 3px solid var(--surface-raised);
+  box-shadow: var(--shadow-md);
   cursor: pointer;
 }
 
 .sci-slider__track:focus-visible {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 40%, transparent);
+  box-shadow: var(--shadow-focus);
 }

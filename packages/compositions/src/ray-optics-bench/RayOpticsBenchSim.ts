@@ -274,7 +274,7 @@ export class RayOpticsBenchSim extends SimulationEngine<ParamSchema, RayOpticsBe
                 type: 'line' as const,
                 id: `element-hatch-${i}`,
                 ...line,
-                stroke: 'var(--border-strong)',
+                stroke: 'var(--sci-outline)',
                 strokeWidth: 1,
               })),
             ]
@@ -374,7 +374,7 @@ export class RayOpticsBenchSim extends SimulationEngine<ParamSchema, RayOpticsBe
           y1: BENCH.axisY,
           x2: BENCH.viewBoxWidth - 10,
           y2: BENCH.axisY,
-          stroke: 'var(--border-strong)',
+          stroke: 'var(--sci-outline)',
           strokeWidth: 1,
           strokeDasharray: '4 4',
           label: 'Principal axis — the line through the centre of the element, perpendicular to it. Every distance in the formula is measured along here.',

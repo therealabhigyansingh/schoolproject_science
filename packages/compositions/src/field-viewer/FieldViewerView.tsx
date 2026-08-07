@@ -1,5 +1,5 @@
 import { SceneStage, type SceneStageHandle, useLiveReadouts, useSimulationLoop } from '@sci/kernel/react';
-import { Panel, ParamControls, PlaybackControls, Readout } from '@sci/ui';
+import { Panel, ParamControls, PlaybackControls, Readout, SimCaption } from '@sci/ui';
 import { useMemo, useRef, useSyncExternalStore } from 'react';
 import type { FieldViewerConfig } from './config.js';
 import { FIELD_STAGE, FieldViewerSim } from './FieldViewerSim.js';
@@ -40,8 +40,7 @@ export function FieldViewerView({ config }: FieldViewerViewProps) {
           />
         </div>
         <PlaybackControls controls={controls} />
-        <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>{sim.describeState()}</p>
-        {config.hint ? <p style={{ fontSize: 13, color: 'var(--text-tertiary)', margin: 0 }}>{config.hint}</p> : null}
+        <SimCaption state={sim.describeState()} hints={[config.hint]} />
       </Panel>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>

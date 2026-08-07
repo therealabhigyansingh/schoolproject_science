@@ -250,7 +250,7 @@ function backOffToStage(target: Vec2, direction: Vec2): Vec2 {
 function whiteBeam(id: string, points: readonly Vec2[]): SceneNode[] {
   const plotted = points.map((p) => [p.x, p.y] as const);
   return [
-    { type: 'polyline', id: `white-${id}-casing`, points: plotted, fill: 'none', stroke: 'var(--border-strong)', strokeWidth: 6 },
+    { type: 'polyline', id: `white-${id}-casing`, points: plotted, fill: 'none', stroke: 'var(--sci-outline)', strokeWidth: 6 },
     { type: 'polyline', id: `white-${id}-core`, points: plotted, fill: 'none', stroke: 'var(--sci-white-light)', strokeWidth: 4 },
   ];
 }
@@ -547,7 +547,7 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
           width: 480,
           height: 142,
           fill: GLASS_FILL,
-          stroke: 'var(--border-strong)',
+          stroke: 'var(--sci-outline)',
           strokeWidth: 1.5,
           label: scene === 'apparent-depth' ? 'Water — the denser medium. Light slows down in here.' : 'Glass — the denser medium, refractive index set by the slider.',
         },
@@ -583,7 +583,7 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
           cy: CENTRE.y,
           r: DROP_RADIUS,
           fill: GLASS_FILL,
-          stroke: 'var(--border-strong)',
+          stroke: 'var(--sci-outline)',
           strokeWidth: 1.5,
           label: 'A single spherical raindrop. Light refracts on the way in, reflects off the inside of the back, and refracts again on the way out.',
         },
@@ -605,7 +605,7 @@ export class RefractionBenchSim extends SimulationEngine<ParamSchema, Refraction
       id,
       points: vertices.map((v) => [v.x, v.y] as const),
       fill: GLASS_FILL,
-      stroke: 'var(--border-strong)',
+      stroke: 'var(--sci-outline)',
       strokeWidth: 1.5,
       label,
     });

@@ -1,26 +1,32 @@
+/*
+ * A live number with its name. Laid out as a row so a column of them lines up
+ * down the right-hand edge, which is what makes a value that is changing
+ * obvious among four that are not.
+ */
 .sci-readout {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-2) 0;
+  padding: var(--space-3) 0;
   border-bottom: 1px solid var(--border-default);
 }
 
 .sci-readout:last-child {
   border-bottom: none;
+  padding-bottom: 0;
 }
 
 .sci-readout__label {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-secondary);
 }
 
 .sci-readout__value {
   font-family: var(--font-mono);
   font-feature-settings: var(--font-numeric-feature);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 700;
   color: var(--text-primary);
   white-space: nowrap;
 }

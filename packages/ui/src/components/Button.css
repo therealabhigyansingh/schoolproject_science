@@ -1,52 +1,81 @@
+/*
+ * Buttons are the thing a teacher reaches for mid-sentence with a class
+ * watching, so they are big, softly rounded and unambiguous.
+ *
+ * At most one `primary` per screen. It is the saturated blue, and it marks the
+ * action the lesson turns on — "Add the water", "Light the burner". Everything
+ * else, playback included, is `secondary` or `ghost`, so that "what do I press?"
+ * has exactly one answer from across a room. See PlaybackControls for the case
+ * that settled it.
+ */
 .sci-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  height: 36px;
-  padding: 0 var(--space-4);
+  min-height: 44px; /* a comfortable target on a touch-enabled board */
+  padding: 0 var(--space-5);
   border-radius: var(--radius-md);
   border: 1px solid transparent;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   font-family: var(--font-sans);
+  line-height: 1;
   cursor: pointer;
   transition:
     background var(--motion-fast) var(--motion-ease-out),
+    box-shadow var(--motion-fast) var(--motion-ease-out),
     transform var(--motion-fast) var(--motion-ease-out),
-    border-color var(--motion-fast) var(--motion-ease-out);
+    border-color var(--motion-fast) var(--motion-ease-out),
+    color var(--motion-fast) var(--motion-ease-out);
 }
 
-.sci-button:active {
-  transform: scale(0.97);
+/* Pressing lifts nothing and sinks slightly — the button goes where the finger
+   pushes it, which is the whole of what "it registered" needs to mean. */
+.sci-button:active:not(:disabled) {
+  transform: translateY(1px) scale(0.99);
 }
 
 .sci-button:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: 0.45;
   transform: none;
+  box-shadow: none;
 }
 
 .sci-button:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 40%, transparent);
+  box-shadow: var(--shadow-focus);
+}
+
+.sci-button__icon {
+  display: inline-flex;
+  flex-shrink: 0;
 }
 
 .sci-button--primary {
-  background: var(--brand-500);
+  background: var(--brand-600);
   color: var(--text-on-brand);
+  box-shadow: var(--shadow-sm);
 }
 .sci-button--primary:hover:not(:disabled) {
-  background: var(--brand-600);
+  background: var(--brand-700);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+.sci-button--primary:focus-visible {
+  box-shadow: var(--shadow-focus), var(--shadow-sm);
 }
 
 .sci-button--secondary {
-  background: var(--surface-sunken);
+  background: var(--surface-raised);
   color: var(--text-primary);
-  border-color: var(--border-default);
+  border-color: var(--border-strong);
 }
 .sci-button--secondary:hover:not(:disabled) {
-  border-color: var(--border-strong);
+  background: var(--surface-tint);
+  border-color: var(--border-interactive);
+  color: var(--brand-700);
 }
 
 .sci-button--ghost {
@@ -54,11 +83,11 @@
   color: var(--text-secondary);
 }
 .sci-button--ghost:hover:not(:disabled) {
-  background: var(--surface-sunken);
-  color: var(--text-primary);
+  background: var(--surface-tint);
+  color: var(--brand-700);
 }
 
 .sci-button--icon {
-  width: 36px;
+  width: 44px;
   padding: 0;
 }

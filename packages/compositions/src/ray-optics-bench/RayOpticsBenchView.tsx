@@ -1,5 +1,5 @@
 import { SceneStage, type SceneStageHandle, useSimulationLoop } from '@sci/kernel/react';
-import { Panel, ParamControls, PlaybackControls, Readout } from '@sci/ui';
+import { Panel, ParamControls, PlaybackControls, Readout, SimCaption } from '@sci/ui';
 import { useMemo, useRef, useSyncExternalStore } from 'react';
 import type { RayOpticsBenchConfig } from './config.js';
 import { BENCH } from './geometry.js';
@@ -45,7 +45,7 @@ export function RayOpticsBenchView({ config }: RayOpticsBenchViewProps) {
           <SceneStage ref={stageRef} viewBox={[0, 0, BENCH.viewBoxWidth, BENCH.viewBoxHeight]} ariaLabel={sim.describeState()} />
         </div>
         <PlaybackControls controls={controls} />
-        <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>{sim.describeState()}</p>
+        <SimCaption state={sim.describeState()} />
       </Panel>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>

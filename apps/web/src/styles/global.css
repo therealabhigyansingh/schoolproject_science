@@ -16,3 +16,23 @@ body {
   color: var(--text-primary);
   font-family: var(--font-sans);
 }
+
+/*
+ * The simulation canvas gets its own faintly tinted paper — see --surface-stage
+ * in tokens.css for why it is not the card's white. Rounded and inset so the
+ * drawing reads as a framed diagram on the card rather than as the card itself.
+ */
+.sci-panel [role='img'] {
+  background: var(--surface-stage);
+  border-radius: var(--radius-md);
+}
+
+/*
+ * Nothing in this app should ever lose its focus ring: a teacher driving a
+ * board from a keyboard, or from a presenter remote, has to be able to see
+ * where they are.
+ */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}

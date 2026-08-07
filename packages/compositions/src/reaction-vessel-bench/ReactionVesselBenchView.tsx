@@ -1,6 +1,6 @@
 import { ROOM_TEMPERATURE_C } from '@sci/engine-chemistry';
 import { SceneStage, type SceneStageHandle, useLiveReadouts, useSimulationLoop } from '@sci/kernel/react';
-import { Button, Panel, ParamControls, PlaybackControls, Readout } from '@sci/ui';
+import { Button, Panel, ParamControls, PlaybackControls, Readout, SimCaption } from '@sci/ui';
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { ReactionVesselBenchConfig } from './config.js';
 import { STAGE } from './geometry.js';
@@ -155,8 +155,7 @@ export function ReactionVesselBenchView({ config }: ReactionVesselBenchViewProps
           ) : null}
           <PlaybackControls controls={controls} />
         </div>
-        <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>{sim.describeState()}</p>
-        {sim.conditionNote ? <p style={{ fontSize: 13, color: 'var(--text-tertiary)', margin: 0 }}>{sim.conditionNote}</p> : null}
+        <SimCaption state={sim.describeState()} hints={[sim.conditionNote]} />
       </Panel>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>

@@ -370,7 +370,7 @@ export class EmMachineSim extends SimulationEngine<ParamSchema, EmMachineState> 
       { type: 'line', id: 'coil-body', x1: left.x, y1: left.y, x2: right.x, y2: right.y, stroke: METAL, strokeWidth: 4 },
       ...this.conductorEnd('coil-left', left.x, left.y, leftOutOfPage),
       ...this.conductorEnd('coil-right', right.x, right.y, !leftOutOfPage),
-      { type: 'circle', id: 'coil-axle', cx: FIELD.centreX, cy: FIELD.centreY, r: 3.5, fill: 'var(--border-strong)' },
+      { type: 'circle', id: 'coil-axle', cx: FIELD.centreX, cy: FIELD.centreY, r: 3.5, fill: 'var(--sci-outline)' },
     ];
   }
 
@@ -471,7 +471,7 @@ export class EmMachineSim extends SimulationEngine<ParamSchema, EmMachineState> 
     const emf = this.getState().emf;
     const deflection = Math.max(-60, Math.min(60, emf * 22));
     return [
-      { type: 'circle', id: 'galv-body', cx, cy, r: 30, fill: 'var(--surface-raised)', stroke: 'var(--border-strong)', strokeWidth: 2 },
+      { type: 'circle', id: 'galv-body', cx, cy, r: 30, fill: 'var(--surface-raised)', stroke: 'var(--sci-outline)', strokeWidth: 2 },
       {
         type: 'group',
         id: 'galv-needle',

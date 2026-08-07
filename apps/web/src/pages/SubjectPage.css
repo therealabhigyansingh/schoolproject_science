@@ -1,0 +1,75 @@
+.chapter-row {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  color: var(--text-tertiary);
+}
+
+/* The chapter number as a numbered tile, so the list reads as an ordered
+   sequence at a glance rather than as a stack of similar sentences. */
+.chapter-row__number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  background: var(--info-bg);
+  color: var(--text-link);
+  font-size: 18px;
+  font-weight: 700;
+  transition:
+    background var(--motion-base) var(--motion-ease-out),
+    color var(--motion-base) var(--motion-ease-out);
+}
+
+.chapter-row:hover .chapter-row__number {
+  background: var(--brand-600);
+  color: var(--text-on-brand);
+}
+
+.chapter-row__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1;
+  min-width: 0;
+}
+
+.chapter-row__title {
+  font-weight: 700;
+  font-size: 17px;
+  color: var(--text-primary);
+}
+
+.chapter-row__meta {
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+
+.chapter-row__bar {
+  display: block;
+  height: 6px;
+  margin-top: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--neutral-200);
+  overflow: hidden;
+  max-width: 260px;
+}
+
+.chapter-row__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--brand-500);
+  transition: width var(--motion-slow) var(--motion-ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chapter-row__number,
+  .chapter-row__fill {
+    transition: none;
+  }
+}

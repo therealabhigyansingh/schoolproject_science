@@ -26,7 +26,7 @@ function barMagnetArt(reversed: boolean): SceneNode[] {
       width: half,
       height: h,
       fill: leftIsNorth ? NORTH : SOUTH,
-      stroke: 'var(--border-strong)',
+      stroke: 'var(--sci-outline)',
       strokeWidth: 1.5,
     },
     {
@@ -37,7 +37,7 @@ function barMagnetArt(reversed: boolean): SceneNode[] {
       width: half,
       height: h,
       fill: leftIsNorth ? SOUTH : NORTH,
-      stroke: 'var(--border-strong)',
+      stroke: 'var(--sci-outline)',
       strokeWidth: 1.5,
     },
     {
@@ -168,7 +168,7 @@ export function sourceArtwork(kind: FieldSourceKind, params: { turns: number; re
 export function compassArt(at: Vec2, angleDeg: number | null): SceneNode[] {
   const r = 18;
   const nodes: SceneNode[] = [
-    { type: 'circle', id: 'compass-housing', cx: at.x, cy: at.y, r, fill: 'var(--surface-raised)', stroke: 'var(--border-strong)', strokeWidth: 2, opacity: 0.95 },
+    { type: 'circle', id: 'compass-housing', cx: at.x, cy: at.y, r, fill: 'var(--surface-raised)', stroke: 'var(--sci-outline)', strokeWidth: 2, opacity: 0.95 },
   ];
   if (angleDeg === null) {
     // A neutral point: no field, so no direction to point in. Say so rather
@@ -192,7 +192,7 @@ export function compassArt(at: Vec2, angleDeg: number | null): SceneNode[] {
     children: [
       { type: 'polygon', id: 'compass-needle-north', points: [[r - 3, 0], [-2, -4], [-2, 4]], fill: NORTH },
       { type: 'polygon', id: 'compass-needle-south', points: [[-(r - 3), 0], [2, -4], [2, 4]], fill: SOUTH },
-      { type: 'circle', id: 'compass-pivot', cx: 0, cy: 0, r: 2.5, fill: 'var(--border-strong)' },
+      { type: 'circle', id: 'compass-pivot', cx: 0, cy: 0, r: 2.5, fill: 'var(--sci-outline)' },
     ],
   };
   nodes.push(needle);

@@ -1,5 +1,5 @@
 import { SceneStage, type SceneStageHandle, useLiveReadouts, useSimulationLoop } from '@sci/kernel/react';
-import { Panel, ParamControls, PlaybackControls, Readout } from '@sci/ui';
+import { Panel, ParamControls, PlaybackControls, Readout, SimCaption } from '@sci/ui';
 import { useMemo, useRef, useSyncExternalStore } from 'react';
 import type { EyeBenchConfig } from './config.js';
 import { EYE_STAGE, EyeBenchSim } from './EyeBenchSim.js';
@@ -33,8 +33,7 @@ export function EyeBenchView({ config }: EyeBenchViewProps) {
           <SceneStage ref={stageRef} viewBox={[0, 0, EYE_STAGE.viewBoxWidth, EYE_STAGE.viewBoxHeight]} ariaLabel={sim.describeState()} />
         </div>
         <PlaybackControls controls={controls} />
-        <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>{sim.describeState()}</p>
-        {config.hint ? <p style={{ fontSize: 13, color: 'var(--text-tertiary)', margin: 0 }}>{config.hint}</p> : null}
+        <SimCaption state={sim.describeState()} hints={[config.hint]} />
       </Panel>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>

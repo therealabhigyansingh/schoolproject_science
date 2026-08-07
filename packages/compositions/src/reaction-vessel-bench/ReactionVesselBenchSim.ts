@@ -1276,7 +1276,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
           cy: sun.y,
           r: sun.r,
           fill: on ? 'var(--sci-light-ray)' : 'var(--border-default)',
-          stroke: on ? 'var(--sci-heat)' : 'var(--border-strong)',
+          stroke: on ? 'var(--sci-heat)' : 'var(--sci-outline)',
           strokeWidth: 2,
           label: on ? 'Sunlight. This reaction is driven by light, not heat — it will not go in the dark.' : 'The sun, not yet on the sample. Nothing happens in the dark.',
         },
@@ -1392,7 +1392,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
     const columnTop = bottom - (bottom - top) * fraction;
 
     return [
-      { type: 'rect', id: 'thermo-stem', x: x - 5, y: top - 6, width: 10, height: bottom - top + 12, rx: 5, fill: 'var(--surface-raised)', stroke: 'var(--border-strong)', strokeWidth: 1.5 },
+      { type: 'rect', id: 'thermo-stem', x: x - 5, y: top - 6, width: 10, height: bottom - top + 12, rx: 5, fill: 'var(--surface-raised)', stroke: 'var(--sci-outline)', strokeWidth: 1.5 },
       {
         type: 'rect',
         id: 'thermo-column',
@@ -1410,7 +1410,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
         cy: bottom + 8,
         r: 9,
         fill: 'var(--sci-heat)',
-        stroke: 'var(--border-strong)',
+        stroke: 'var(--sci-outline)',
         strokeWidth: 1.5,
         label: `Thermometer: ${temperature.toFixed(1)} °C. It started at 25 °C.`,
       },
@@ -1551,7 +1551,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
         strokeLinecap: 'round',
         label: 'Tongs — the ribbon is held in them, not in the hand: it burns fiercely and the tongs get hot.',
       },
-      { type: 'circle', id: 'tongs-pivot', cx: centreX - 96, cy: y - 30, r: 5, fill: 'var(--border-strong)' },
+      { type: 'circle', id: 'tongs-pivot', cx: centreX - 96, cy: y - 30, r: 5, fill: 'var(--sci-outline)' },
       // The ribbon itself, shortening as it burns away.
       {
         type: 'rect',
@@ -1562,7 +1562,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
         height: 6,
         rx: 2,
         fill: this.vessel.appearance().solidColorHex,
-        stroke: 'var(--border-strong)',
+        stroke: 'var(--sci-outline)',
         strokeWidth: 1,
         label: 'The magnesium ribbon. Clean it with sandpaper first — the oxide coating on it would otherwise stop it catching.',
       },
@@ -1944,7 +1944,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
         rx: size,
         ry: size * 0.72,
         fill: labToHex(substance.labColor),
-        stroke: 'var(--border-strong)',
+        stroke: 'var(--sci-outline)',
         strokeWidth: 1,
         label: `${substance.name} — it does not dissolve, so you can watch it being used up.${
           substance.floats ? ' It is less dense than water, so it floats, and the gas it gives off pushes it about.' : ''
@@ -2027,7 +2027,7 @@ export class ReactionVesselBenchSim extends SimulationEngine<ParamSchema, Vessel
                 type: 'path',
                 id: 'vessel-outline',
                 d: vesselOutlinePath(kind),
-                stroke: 'var(--border-strong)',
+                stroke: 'var(--sci-outline)',
                 strokeWidth: 2.5,
                 fill: 'none',
                 strokeLinecap: 'round',

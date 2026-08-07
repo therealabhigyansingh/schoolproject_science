@@ -1,7 +1,7 @@
 /**
  * Design tokens (PLAN.md §8). Three colour families that must never mix:
  *
- *   --brand-*  UI chrome, navigation, primary actions (blue)
+ *   --brand-*  UI chrome, navigation, primary actions (sky blue)
  *   --accent-* highlight / energy / active state (yellow)
  *   --sci-*    scientific-domain semantics used INSIDE simulation viewports
  *              (charge sign, temperature, generic gas identity, etc.)
@@ -15,24 +15,38 @@
  * simulations (a "+" charge is the same red everywhere, a flow arrow is the
  * same colour everywhere).
  *
- * Accessibility (PLAN.md §8): yellow fails WCAG contrast on white — use it
- * only on dark surfaces or paired with dark text via --accent-on-light.
- * Blue/yellow is also the worst pair for tritanopia: never encode meaning by
- * hue alone inside a --sci-* context; pair with shape/pattern/label.
+ * DARK IS THE DEFAULT, and deliberately not a preference — the theme is chosen
+ * here rather than handed to whatever the operating system happens to be set
+ * to, so that every teacher opening this on every machine sees the same screen
+ * and a demonstration looks the same in every classroom. A projector throws
+ * light at a wall, so a dark page puts the light where the diagram is instead
+ * of flooding the room from the background. The light theme is still built and
+ * still checked; it is opt-in via `data-theme="light"` on the root.
+ *
+ * Contrast: every text/background pair below is checked in tokens.test.ts
+ * against WCAG AA, so a palette tweak that makes text unreadable fails the
+ * build rather than shipping. Yellow fails on white — use it only on dark
+ * surfaces or paired with dark text via --accent-on-light. Blue/yellow is also
+ * the worst pair for tritanopia: never encode meaning by hue alone inside a
+ * --sci-* context; pair with shape/pattern/label.
  */
 
 :root {
-  /* ---- brand (blue): UI chrome only, never simulation content ---- */
-  --brand-50: #eef4ff;
-  --brand-100: #d9e7ff;
-  --brand-200: #b3ceff;
-  --brand-300: #85adff;
-  --brand-400: #5687f5;
-  --brand-500: #3563e0;
-  --brand-600: #274ac2;
-  --brand-700: #1f3a9c;
-  --brand-800: #1c3078;
-  --brand-900: #192a5e;
+  /* ---- brand (sky blue): UI chrome only, never simulation content ----
+     Soft at the top of the ramp for washes and hovers, deepening to a mid
+     blue that still carries white text at AA. 500 is the lightest step that
+     may carry a *shape* (slider fill, toggle); 600 the lightest that may
+     carry *text*. Below those, tint only. */
+  --brand-50: #f2f9ff;
+  --brand-100: #dceffd;
+  --brand-200: #bbe1fb;
+  --brand-300: #8bcdf7;
+  --brand-400: #55b2ee;
+  --brand-500: #2494dc;
+  --brand-600: #0b76c4;
+  --brand-700: #0a5e9c;
+  --brand-800: #084a7c;
+  --brand-900: #063a61;
 
   /* ---- accent (yellow): highlight / energy / active state ---- */
   --accent-50: #fffbea;
@@ -49,35 +63,78 @@
   --accent-on-light-bg: var(--accent-200);
   --accent-on-light-text: var(--accent-900);
 
-  /* ---- neutral / surface / text ---- */
+  /* ---- neutral / surface / text ----
+     The neutrals carry a trace of blue so that white cards sitting on the
+     canvas read as warm-neutral paper rather than as grey. */
   --neutral-0: #ffffff;
-  --neutral-50: #f7f8fa;
-  --neutral-100: #eef0f4;
-  --neutral-200: #dfe3ea;
-  --neutral-300: #c3c9d4;
-  --neutral-400: #9aa2b1;
-  --neutral-500: #717a8c;
-  --neutral-600: #545c6e;
-  --neutral-700: #3c4356;
-  --neutral-800: #262b3a;
-  --neutral-900: #14172236;
-  --neutral-950: #0b0d15;
+  --neutral-50: #f7fafd;
+  --neutral-100: #eef3f9;
+  --neutral-200: #dde5ef;
+  --neutral-300: #c2cddc;
+  --neutral-400: #93a1b5;
+  --neutral-500: #5f6b80;
+  --neutral-600: #47536a;
+  --neutral-700: #34405a;
+  --neutral-800: #232d43;
+  --neutral-900: #141c2c;
+  --neutral-950: #0b1120;
 
-  --surface-canvas: var(--neutral-50);
-  --surface-raised: var(--neutral-0);
-  --surface-sunken: var(--neutral-100);
-  --surface-overlay: var(--neutral-0);
-  --border-default: var(--neutral-200);
-  --border-strong: var(--neutral-300);
+  --surface-canvas: var(--neutral-950);
+  --surface-raised: var(--neutral-900);
+  --surface-sunken: #0f1729;
+  --surface-overlay: var(--neutral-800);
+  /*
+   * The background a simulation is drawn on: a step away from the card it sits
+   * on, so the drawing reads as a framed diagram rather than as the card
+   * itself. In the light theme it is tinted for a second reason — a great many
+   * of these drawings contain white (an undispersed beam, a precipitate,
+   * magnesium oxide smoke, the ivory of a bone), and on pure white those vanish
+   * unless every one of them is drawn off-white, which would be a lie about the
+   * colour. Tinting the paper instead keeps the white things white.
+   */
+  --surface-stage: #101a2c;
+  /* A wash for a hovered or selected row — enough to see, not enough to shout. */
+  --surface-tint: var(--neutral-800);
 
-  --text-primary: var(--neutral-900);
-  --text-secondary: var(--neutral-600);
-  --text-tertiary: var(--neutral-500);
+  --border-default: var(--neutral-800);
+  --border-strong: var(--neutral-700);
+  /* The border a card takes when the pointer is over it and it can be clicked. */
+  --border-interactive: var(--brand-500);
+
+  --text-primary: var(--neutral-50);
+  --text-secondary: var(--neutral-300);
+  --text-tertiary: var(--neutral-400);
   --text-on-brand: var(--neutral-0);
   --text-on-accent: var(--accent-900);
-  --text-link: var(--brand-600);
+  --text-link: var(--brand-300);
 
   --focus-ring: var(--brand-400);
+
+  /* ---- status: used by badges and by the catalog's ready/planned marks ---- */
+  --status-ready-bg: #14351f;
+  --status-ready-text: #7fd39a;
+  --status-planned-bg: var(--neutral-800);
+  --status-planned-text: var(--neutral-300);
+  --status-showcase-bg: #4a3a10;
+  --status-showcase-text: var(--accent-200);
+
+  /*
+   * ---- the two tinted boxes ----
+   *
+   * "Info" is the blue one: the line of instruction above a simulation, a
+   * formula, the value on a slider. "Hint" is the yellow one: the optional
+   * "try this" aside. They are named rather than built out of --brand-50 and
+   * --accent-50 at each call site, because a pale wash that reads as a soft
+   * tint on white reads as a floodlight on a dark page — the *relationship*
+   * (quiet box, legible text) is the thing that has to survive a theme change,
+   * not the two particular colours.
+   */
+  --info-bg: #12243a;
+  --info-border: #1d3b5c;
+  --info-text: var(--brand-200);
+  --hint-bg: #322608;
+  --hint-border: #4d3a0c;
+  --hint-text: var(--accent-200);
 
   /* ---- scientific-domain semantic colours (cross-simulation, generic) ---- */
   --sci-positive-charge: #d64545;
@@ -88,15 +145,27 @@
   --sci-flow-arrow: #2f6fd6;
   --sci-light-ray: #f5c518;
   /* Undispersed white light. Deliberately the same in both themes — it is
-     always drawn inside a bordered casing, which is what makes it visible on
-     a light background. */
+     always drawn inside a bordered casing, which is what keeps it readable
+     against the stage in either one. */
   --sci-white-light: #ffffff;
   /* Glass: lenses, prisms, slabs, beakers. Opaque and near-white rather than
      tinted and translucent — a lens you can see the rays through reads as a
      coloured region of the diagram rather than as an object standing in the
      beam. Every use pairs it with an outline, which is what keeps it visible
-     against a pale background. */
-  --sci-glass: #e4edf9;
+     against the stage behind it. */
+  --sci-glass: #46586e;
+  /*
+   * The ink a simulation outlines its objects with: the beaker's wall, the
+   * casing round a white beam, the edge of a lens, the bulb of a thermometer.
+   *
+   * Deliberately NOT --border-strong, which is chrome. A border between two
+   * panels is furniture and is meant to be barely there; an outline in a
+   * drawing is a *line in the drawing*, and it is often the only thing making
+   * a white object visible at all. They want opposite amounts of contrast, so
+   * they are different tokens — and the --sci-* prefix is the existing rule for
+   * "this one is used inside a viewport".
+   */
+  --sci-outline: #93a1b5;
   --sci-oxygen: #e2432c;
   --sci-carbon-dioxide: #5b6472;
   --sci-water: #3f9fd6;
@@ -134,14 +203,20 @@
   --space-12: 48px;
   --space-16: 64px;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
+  /* Soft corners throughout: nothing in this interface is sharp-edged, because
+     nothing in it is meant to look technical. */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
   --radius-full: 9999px;
 
-  --shadow-sm: 0 1px 2px rgba(11, 13, 21, 0.06);
-  --shadow-md: 0 4px 12px rgba(11, 13, 21, 0.08);
-  --shadow-lg: 0 12px 32px rgba(11, 13, 21, 0.12);
+  /* Shadows tinted with the brand hue rather than neutral black, so a raised
+     card looks lit rather than dirty. */
+  --shadow-sm: 0 1px 2px rgba(20, 40, 70, 0.05);
+  --shadow-md: 0 4px 14px rgba(20, 40, 70, 0.07);
+  --shadow-lg: 0 14px 34px rgba(20, 40, 70, 0.1);
+  --shadow-focus: 0 0 0 4px color-mix(in srgb, var(--focus-ring) 32%, transparent);
 
   /* ---- motion (PLAN.md §8): every duration answers "what does this teach?" ---- */
   --motion-fast: 150ms;
@@ -151,50 +226,73 @@
   --motion-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --surface-canvas: var(--neutral-950);
-    --surface-raised: var(--neutral-900);
-    --surface-sunken: #0f1220;
-    --surface-overlay: var(--neutral-800);
-    --border-default: var(--neutral-800);
-    --border-strong: var(--neutral-700);
-
-    --text-primary: var(--neutral-50);
-    --text-secondary: var(--neutral-300);
-    --text-tertiary: var(--neutral-400);
-    --text-link: var(--brand-300);
-    --sci-glass: #46586e;
-  }
-}
-
-/* Explicit theme override (data-theme on the root) always wins over the media query. */
+/*
+ * The dark values again, named. They are already what `:root` carries, so this
+ * block changes nothing on its own — it exists so that a page which has been
+ * switched to `data-theme="light"` can be switched back, and so that "dark" is
+ * a name in this file rather than an unlabelled default someone has to infer.
+ */
 :root[data-theme='dark'] {
   --surface-canvas: var(--neutral-950);
   --surface-raised: var(--neutral-900);
-  --surface-sunken: #0f1220;
+  --surface-sunken: #0f1729;
   --surface-overlay: var(--neutral-800);
+  --surface-stage: #101a2c;
+  --surface-tint: var(--neutral-800);
   --border-default: var(--neutral-800);
   --border-strong: var(--neutral-700);
+  --border-interactive: var(--brand-500);
   --text-primary: var(--neutral-50);
   --text-secondary: var(--neutral-300);
   --text-tertiary: var(--neutral-400);
   --text-link: var(--brand-300);
+  --focus-ring: var(--brand-400);
+  --status-ready-bg: #14351f;
+  --status-ready-text: #7fd39a;
+  --status-planned-bg: var(--neutral-800);
+  --status-planned-text: var(--neutral-300);
+  --status-showcase-bg: #4a3a10;
+  --status-showcase-text: var(--accent-200);
+  --info-bg: #12243a;
+  --info-border: #1d3b5c;
+  --info-text: var(--brand-200);
+  --hint-bg: #322608;
+  --hint-border: #4d3a0c;
+  --hint-text: var(--accent-200);
   --sci-glass: #46586e;
+  --sci-outline: #93a1b5;
 }
 
+/* The light values, available explicitly so a page can force them back on. */
 :root[data-theme='light'] {
-  --surface-canvas: var(--neutral-50);
+  --surface-canvas: var(--brand-50);
   --surface-raised: var(--neutral-0);
   --surface-sunken: var(--neutral-100);
   --surface-overlay: var(--neutral-0);
+  --surface-stage: #f4faff;
+  --surface-tint: var(--brand-100);
   --border-default: var(--neutral-200);
   --border-strong: var(--neutral-300);
+  --border-interactive: var(--brand-300);
   --text-primary: var(--neutral-900);
   --text-secondary: var(--neutral-600);
   --text-tertiary: var(--neutral-500);
-  --text-link: var(--brand-600);
-  --sci-glass: #e4edf9;
+  --text-link: var(--brand-700);
+  --focus-ring: var(--brand-500);
+  --status-ready-bg: #e3f6e8;
+  --status-ready-text: #1c6b32;
+  --status-planned-bg: var(--neutral-100);
+  --status-planned-text: var(--neutral-600);
+  --status-showcase-bg: var(--accent-100);
+  --status-showcase-text: var(--accent-900);
+  --info-bg: var(--brand-50);
+  --info-border: var(--brand-200);
+  --info-text: var(--brand-900);
+  --hint-bg: var(--accent-50);
+  --hint-border: var(--accent-200);
+  --hint-text: var(--accent-900);
+  --sci-glass: #dce9f7;
+  --sci-outline: #64748b;
 }
 
 /*

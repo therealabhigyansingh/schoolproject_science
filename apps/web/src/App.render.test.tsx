@@ -44,8 +44,24 @@ describe('App shell — catalog navigation', () => {
       </MemoryRouter>,
     );
     expect(screen.getByText('Concave & Convex Mirror Ray Diagram')).toBeInTheDocument();
-    expect(screen.getAllByText('● Ready to demonstrate').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('○ Planned').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Ready to demonstrate').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Planned').length).toBeGreaterThan(0);
+  });
+
+  it('distinguishes ready from planned by more than colour', () => {
+    // Roughly one boy in twelve in the room being taught cannot tell the green
+    // chip from the grey one. Each badge carries its own icon, so the two
+    // differ in shape as well as hue.
+    render(
+      <MemoryRouter initialEntries={['/subject/physics/ch9']}>
+        <App />
+      </MemoryRouter>,
+    );
+    const ready = screen.getAllByText('Ready to demonstrate')[0] as HTMLElement;
+    const planned = screen.getAllByText('Planned')[0] as HTMLElement;
+    expect(ready.querySelector('svg')).toBeTruthy();
+    expect(planned.querySelector('svg')).toBeTruthy();
+    expect(ready.querySelector('svg')?.innerHTML).not.toBe(planned.querySelector('svg')?.innerHTML);
   });
 
   it('renders a "planned" simulation as a stub page rather than 404ing', () => {
