@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
+    "anatomy-plates": "node ../../tools/build-anatomy-plates.mjs",
+    "dev": "pnpm run anatomy-plates && vite",
+    "build": "pnpm run anatomy-plates && tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },

@@ -30,7 +30,7 @@ process timeline) can represent an entry as configuration, and whether it's a **
 | Reaction / vessel bench **(built)** | Any reaction with reagents → products → observable effects | C-01–C-38 (Ch 1–3), most of C-45–C-51 (built: C-08, C-09, C-16) |
 | Circuit board **(built)** | Series/parallel resistor networks, Ohm's law, heating effect, short circuit | P-27–P-36 (built: P-27, P-28, P-31–P-35) |
 | Field viewer **(built)** | Bar magnet / wire / loop / solenoid field lines + compass | P-37–P-41 (all built) |
-| Anatomy viewer | Labelled organ/organism diagrams, cutaways | B-01, B-07, B-10–B-13, B-16, B-18, B-21, B-26, B-34, B-36–B-37, P-14 |
+| Anatomy viewer **(built)** | Labelled organ/organism diagrams | B-01, B-07, B-10–B-13, B-16, B-18, B-21, B-26, B-34, B-36–B-37, P-14 (built: B-01, B-07, B-10, B-11, B-16, B-21, B-26, B-34) |
 | Process timeline | "Watch this unfold" sequences with a scrubbable story track | B-03, B-07–B-11, B-14–B-16, B-27, B-34, B-38–B-39 |
 
 Everything else (most of `molecular` Ch 4 structure/nomenclature entries, `cell`/`growth`

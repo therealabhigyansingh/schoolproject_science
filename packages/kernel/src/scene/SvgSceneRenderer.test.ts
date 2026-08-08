@@ -182,6 +182,33 @@ function mount(): { renderer: SvgSceneRenderer; svg: SVGSVGElement } {
   return { renderer, svg };
 }
 
+describe('SvgSceneRenderer — image nodes', () => {
+  it('places an image at the rect it was given, so scene coordinates are the plate’s own', () => {
+    const { renderer, svg } = mount();
+    renderer.render([{ type: 'image', id: 'plate', href: '/anatomy/heart.svg', x: 52, y: 177, width: 642, height: 656 }]);
+    const el = svg.querySelector('[data-scene-id="plate"]') as SVGElement;
+    expect(el.tagName).toBe('image');
+    expect(el.getAttribute('href')).toBe('/anatomy/heart.svg');
+    expect([el.getAttribute('x'), el.getAttribute('y'), el.getAttribute('width'), el.getAttribute('height')]).toEqual(['52', '177', '642', '656']);
+  });
+
+  it('defaults to the same fitting a browser gives a standalone SVG, so an overlay drawn in plate coordinates lines up', () => {
+    const { renderer, svg } = mount();
+    renderer.render([{ type: 'image', id: 'plate', href: '/anatomy/brain.svg', x: 0, y: 0, width: 100, height: 100 }]);
+    expect((svg.querySelector('[data-scene-id="plate"]') as SVGElement).getAttribute('preserveAspectRatio')).toBe('xMidYMid meet');
+  });
+
+  it('swaps the href in place when the plate changes, rather than rebuilding the element', () => {
+    const { renderer, svg } = mount();
+    renderer.render([{ type: 'image', id: 'plate', href: '/anatomy/a.svg', x: 0, y: 0, width: 10, height: 10 }]);
+    const first = svg.querySelector('[data-scene-id="plate"]');
+    renderer.render([{ type: 'image', id: 'plate', href: '/anatomy/b.svg', x: 0, y: 0, width: 10, height: 10 }]);
+    const second = svg.querySelector('[data-scene-id="plate"]');
+    expect(second).toBe(first);
+    expect(second?.getAttribute('href')).toBe('/anatomy/b.svg');
+  });
+});
+
 describe('SvgSceneRenderer — hover labels', () => {
   it('gives a labelled shape a <title>, which is the browser tooltip', () => {
     const { renderer, svg } = mount();

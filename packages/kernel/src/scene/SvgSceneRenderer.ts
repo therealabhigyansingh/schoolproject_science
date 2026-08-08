@@ -12,6 +12,7 @@ const TAG_BY_TYPE: Record<Exclude<SceneNode['type'], 'particle-layer'>, string> 
   polygon: 'polygon',
   polyline: 'polyline',
   text: 'text',
+  image: 'image',
 };
 
 function transformToString(t: Transform | string | undefined): string | null {
@@ -255,6 +256,16 @@ export class SvgSceneRenderer {
         setOptional(el, 'fill', node.fill);
         setOptional(el, 'stroke', node.stroke);
         setOptional(el, 'stroke-width', node.strokeWidth);
+        return;
+      case 'image':
+        // `href` without the xlink: prefix — SVG 2, which every browser this
+        // runs on supports, and which avoids needing setAttributeNS here.
+        el.setAttribute('href', node.href);
+        el.setAttribute('x', String(node.x));
+        el.setAttribute('y', String(node.y));
+        el.setAttribute('width', String(node.width));
+        el.setAttribute('height', String(node.height));
+        el.setAttribute('preserveAspectRatio', node.preserveAspectRatio ?? 'xMidYMid meet');
         return;
       case 'text':
         el.setAttribute('x', String(node.x));

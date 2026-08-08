@@ -2,22 +2,22 @@ import type { CatalogEntry } from '../types.js';
 
 /** Ch 5 — Life Processes. */
 const CH5: CatalogEntry[] = [
-  { id: 'B-01', chapterId: 'ch5', title: 'Leaf Cross-section', tier: 'standard', status: 'planned', ncertRef: 'Fig 5.1', summary: 'Layers of a leaf, zoomable to the chloroplast.', template: 'anatomy-viewer' },
+  { id: 'B-01', chapterId: 'ch5', title: 'Leaf Cross-section', tier: 'standard', status: 'available', ncertRef: 'Fig 5.1', summary: 'Layers of a leaf, zoomable to the chloroplast.', template: 'anatomy-viewer' },
   { id: 'B-02', chapterId: 'ch5', title: 'Stomata Open/Close', tier: 'standard', status: 'planned', ncertRef: '§5.2', summary: 'Guard-cell turgor controls gas exchange.' },
   { id: 'B-03', chapterId: 'ch5', title: 'Photosynthesis', tier: 'showcase', status: 'planned', ncertRef: '§5.2.1', summary: 'Light, CO₂, water and chlorophyll sliders drive O₂ and glucose production rate.', template: 'process-timeline' },
   { id: 'B-04', chapterId: 'ch5', title: 'Starch Test on a Variegated Leaf', tier: 'standard', status: 'planned', ncertRef: 'Activity 5.2', summary: 'Only the green parts of a variegated leaf test positive for starch.' },
   { id: 'B-05', chapterId: 'ch5', title: 'CO₂ is Necessary for Photosynthesis', tier: 'standard', status: 'planned', ncertRef: 'Activity 5.3', summary: 'A KOH control setup shows CO₂ is required.' },
   { id: 'B-06', chapterId: 'ch5', title: 'Nutrition in Amoeba', tier: 'standard', status: 'planned', ncertRef: 'Fig 5.5', summary: 'Pseudopodia engulf food into a food vacuole.' },
-  { id: 'B-07', chapterId: 'ch5', title: 'Human Alimentary Canal', tier: 'showcase', status: 'planned', ncertRef: '§5.2.4', summary: 'Peristalsis and region-by-region enzyme action.', template: 'anatomy-viewer' },
-  { id: 'B-08', chapterId: 'ch5', title: 'Villi & Absorption', tier: 'standard', status: 'planned', ncertRef: '§5.2.4', summary: 'Surface area and nutrient uptake.' },
+  { id: 'B-07', chapterId: 'ch5', title: 'Human Alimentary Canal', tier: 'showcase', status: 'available', ncertRef: '§5.2.4', summary: 'Peristalsis and region-by-region enzyme action.', template: 'anatomy-viewer' },
+  { id: 'B-08', chapterId: 'ch5', title: 'Villi & Absorption', tier: 'standard', status: 'available', ncertRef: '§5.2.4', summary: 'Surface area and nutrient uptake.', template: 'anatomy-viewer' },
   { id: 'B-09', chapterId: 'ch5', title: 'Respiration Pathways', tier: 'showcase', status: 'planned', ncertRef: 'Fig 5.8', summary: 'Aerobic vs anaerobic (lactic acid / ethanol) respiration, and ATP yield.' },
-  { id: 'B-10', chapterId: 'ch5', title: 'Human Respiratory System', tier: 'showcase', status: 'planned', ncertRef: 'Fig 5.9', summary: 'Breathing and alveolar gas exchange.', template: 'anatomy-viewer' },
-  { id: 'B-11', chapterId: 'ch5', title: 'Human Heart', tier: 'showcase', status: 'planned', ncertRef: 'Fig 5.10', summary: 'Four chambers, valves, and double circulation.', template: 'anatomy-viewer' },
-  { id: 'B-12', chapterId: 'ch5', title: 'Blood Vessel Comparison', tier: 'standard', status: 'planned', ncertRef: '§5.4.1', summary: 'Artery vs vein vs capillary.', template: 'anatomy-viewer' },
+  { id: 'B-10', chapterId: 'ch5', title: 'Human Respiratory System', tier: 'showcase', status: 'available', ncertRef: 'Fig 5.9', summary: 'Breathing and alveolar gas exchange.', template: 'anatomy-viewer' },
+  { id: 'B-11', chapterId: 'ch5', title: 'Human Heart', tier: 'showcase', status: 'available', ncertRef: 'Fig 5.10', summary: 'Four chambers, valves, and double circulation.', template: 'anatomy-viewer' },
+  { id: 'B-12', chapterId: 'ch5', title: 'Blood Vessel Comparison', tier: 'standard', status: 'available', ncertRef: '§5.4.1', summary: 'Artery vs vein vs capillary.', template: 'anatomy-viewer' },
   { id: 'B-13', chapterId: 'ch5', title: 'Oxygen/CO₂ Transport by Haemoglobin', tier: 'standard', status: 'planned', ncertRef: 'Fig 5.11', summary: 'Colour changes with oxygenation state.' },
   { id: 'B-14', chapterId: 'ch5', title: 'Transpiration Pull', tier: 'standard', status: 'planned', ncertRef: 'Fig 5.12', summary: 'Water column rising through the xylem.', template: 'process-timeline' },
   { id: 'B-15', chapterId: 'ch5', title: 'Translocation in Phloem', tier: 'standard', status: 'planned', ncertRef: '§5.4.2', summary: 'Source-to-sink pressure flow.' },
-  { id: 'B-16', chapterId: 'ch5', title: 'Nephron — Urine Formation', tier: 'showcase', status: 'planned', ncertRef: 'Fig 5.14', summary: 'Filtration and reabsorption in a nephron.', template: 'anatomy-viewer' },
+  { id: 'B-16', chapterId: 'ch5', title: 'Nephron — Urine Formation', tier: 'showcase', status: 'available', ncertRef: 'Fig 5.14', summary: 'Filtration and reabsorption in a nephron.', template: 'anatomy-viewer' },
   { id: 'B-17', chapterId: 'ch5', title: 'Dialysis Machine vs Kidney', tier: 'standard', status: 'planned', ncertRef: '§5.5.1', summary: 'How dialysis substitutes for kidney function.' },
 ];
 
@@ -26,12 +26,12 @@ const CH6: CatalogEntry[] = [
   { id: 'B-18', chapterId: 'ch6', title: 'Neuron & Impulse Propagation', tier: 'standard', status: 'planned', ncertRef: '§6.1', summary: 'A nerve impulse travelling along an axon.' },
   { id: 'B-19', chapterId: 'ch6', title: 'Synapse', tier: 'standard', status: 'planned', ncertRef: '§6.1.4', summary: 'Neurotransmitter release across the synaptic cleft.' },
   { id: 'B-20', chapterId: 'ch6', title: 'Reflex Arc', tier: 'showcase', status: 'planned', ncertRef: '§6.1.1', summary: 'Receptor to spinal cord to effector, with timing.', template: 'process-timeline' },
-  { id: 'B-21', chapterId: 'ch6', title: 'Human Brain', tier: 'standard', status: 'planned', ncertRef: 'Fig 6.3', summary: 'Fore-, mid- and hind-brain regions and their functions.', template: 'anatomy-viewer' },
+  { id: 'B-21', chapterId: 'ch6', title: 'Human Brain', tier: 'standard', status: 'available', ncertRef: 'Fig 6.3', summary: 'Fore-, mid- and hind-brain regions and their functions.', template: 'anatomy-viewer' },
   { id: 'B-22', chapterId: 'ch6', title: 'Muscle Contraction', tier: 'standard', status: 'planned', ncertRef: '§6.1.4', summary: 'Protein shape change during contraction.' },
   { id: 'B-23', chapterId: 'ch6', title: 'Tropisms', tier: 'standard', status: 'planned', ncertRef: '§6.2', summary: 'Phototropism, geotropism, hydrotropism, chemotropism.' },
   { id: 'B-24', chapterId: 'ch6', title: 'Sensitive Plant (Mimosa) Touch Response', tier: 'standard', status: 'planned', ncertRef: 'Fig 6.4', summary: 'Rapid turgor loss on touch.' },
   { id: 'B-25', chapterId: 'ch6', title: 'Plant Hormones', tier: 'standard', status: 'planned', ncertRef: '§6.2.2', summary: 'Auxin, gibberellin, cytokinin and ABA.' },
-  { id: 'B-26', chapterId: 'ch6', title: 'Endocrine Gland Map', tier: 'standard', status: 'planned', ncertRef: 'Fig 6.7', summary: 'Endocrine glands and their hormone targets.', template: 'anatomy-viewer' },
+  { id: 'B-26', chapterId: 'ch6', title: 'Endocrine Gland Map', tier: 'standard', status: 'available', ncertRef: 'Fig 6.7', summary: 'Endocrine glands and their hormone targets.', template: 'anatomy-viewer' },
   { id: 'B-27', chapterId: 'ch6', title: 'Feedback Control — Insulin & Blood Glucose', tier: 'showcase', status: 'planned', ncertRef: '§6.3', summary: 'Hormonal feedback loops.', template: 'process-timeline' },
 ];
 
@@ -43,7 +43,7 @@ const CH7: CatalogEntry[] = [
   { id: 'B-31', chapterId: 'ch7', title: 'Budding in Hydra', tier: 'standard', status: 'planned', ncertRef: 'Fig 7.4', summary: 'A new individual buds off the parent.' },
   { id: 'B-32', chapterId: 'ch7', title: 'Vegetative Propagation', tier: 'standard', status: 'planned', ncertRef: '§7.2.5', summary: 'Bryophyllum, layering, grafting, tissue culture.' },
   { id: 'B-33', chapterId: 'ch7', title: 'Spore Formation in Rhizopus', tier: 'standard', status: 'planned', ncertRef: 'Fig 7.6', summary: 'Sporangium burst and spore dispersal.' },
-  { id: 'B-34', chapterId: 'ch7', title: 'Flower Structure & Pollination', tier: 'showcase', status: 'planned', ncertRef: 'Fig 7.7', summary: 'Flower parts, pollination, and pollen-tube growth to fertilisation.', template: 'anatomy-viewer' },
+  { id: 'B-34', chapterId: 'ch7', title: 'Flower Structure & Pollination', tier: 'showcase', status: 'available', ncertRef: 'Fig 7.7', summary: 'Flower parts, pollination, and pollen-tube growth to fertilisation.', template: 'anatomy-viewer' },
   { id: 'B-35', chapterId: 'ch7', title: 'Seed Germination', tier: 'standard', status: 'planned', ncertRef: 'Fig 7.9', summary: 'Seed structure and time-lapse germination.' },
   { id: 'B-36', chapterId: 'ch7', title: 'Human Male Reproductive System', tier: 'standard', status: 'planned', ncertRef: 'Fig 7.10', summary: 'Labelled anatomy.', template: 'anatomy-viewer' },
   { id: 'B-37', chapterId: 'ch7', title: 'Human Female Reproductive System', tier: 'standard', status: 'planned', ncertRef: '§7.3.3', summary: 'Labelled anatomy.', template: 'anatomy-viewer' },

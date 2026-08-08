@@ -9,3 +9,7 @@ coverage/
 .env.*
 !.env.example
 .claude/settings.local.json
+
+# Anatomy plates prepared from SVGS/ by tools/build-anatomy-plates.mjs, which
+# `pnpm dev` and `pnpm build` run. The drawings in SVGS/ are the source.
+apps/web/public/anatomy/

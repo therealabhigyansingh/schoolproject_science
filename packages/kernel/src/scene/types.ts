@@ -118,6 +118,26 @@ export interface PolylineNode extends BaseNode {
   readonly strokeWidth?: number;
 }
 
+/**
+ * An external image placed in scene coordinates — in practice a prepared SVG
+ * plate (an anatomical drawing) that the simulation annotates on top of.
+ *
+ * The rect given here is where the image's *own* viewBox lands, so a plate
+ * drawn in its own coordinates can be annotated in those same coordinates: a
+ * part at (390, 620) in the source drawing is at (390, 620) in the scene. That
+ * is what makes an anatomy label a data entry rather than a measurement.
+ */
+export interface ImageNode extends BaseNode {
+  readonly type: 'image';
+  readonly href: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  /** Defaults to `xMidYMid meet`, matching how a browser fits a standalone SVG. */
+  readonly preserveAspectRatio?: string;
+}
+
 export interface TextNode extends BaseNode {
   readonly type: 'text';
   readonly x: number;
@@ -163,6 +183,7 @@ export type SceneNode =
   | PolygonNode
   | PolylineNode
   | TextNode
+  | ImageNode
   | ParticleLayerNode;
 
 export function group(id: string, children: readonly SceneNode[], extra: Partial<Omit<GroupNode, 'type' | 'id' | 'children'>> = {}): GroupNode {

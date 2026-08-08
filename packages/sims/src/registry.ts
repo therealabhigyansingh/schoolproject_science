@@ -1,3 +1,4 @@
+import { BIOLOGY_ENTRIES } from './entries/biology.js';
 import { CHEMISTRY_ENTRIES } from './entries/chemistry.js';
 import { ELECTRICITY_ENTRIES } from './entries/electricity.js';
 import { FORMULA_ENTRIES } from './entries/formulas.js';
@@ -30,6 +31,7 @@ export const SIM_REGISTRY: Record<string, SimRegistryEntry> = {
   ...MAGNETISM_ENTRIES,
   ...CHEMISTRY_ENTRIES,
   ...STRUCTURE_ENTRIES,
+  ...BIOLOGY_ENTRIES,
 };
 
 export function getSimEntry(id: string): SimRegistryEntry | undefined {

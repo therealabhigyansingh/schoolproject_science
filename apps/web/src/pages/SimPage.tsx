@@ -1,4 +1,6 @@
 import {
+  AnatomyViewerView,
+  type AnatomyViewerConfig,
   CircuitBoardView,
   type CircuitBoardConfig,
   FieldViewerView,
@@ -49,6 +51,8 @@ function TemplateView({ entry }: { entry: SimRegistryEntry }) {
       return <EmMachineView config={entry.config as EmMachineConfig} />;
     case 'molecule-bench':
       return <MoleculeBenchView config={entry.config as MoleculeBenchConfig} />;
+    case 'anatomy-viewer':
+      return <AnatomyViewerView config={entry.config as AnatomyViewerConfig} />;
     default: {
       const unhandled: never = entry.template;
       throw new Error(`No view registered for template "${String(unhandled)}"`);
@@ -117,8 +121,17 @@ export function SimPage() {
       <p className="sim-page__hint">
         <Icon name="book" size={20} />
         <span>
-          Move the sliders on the right to change the setup — the drawing and the numbers update as you go. Press Play to start it, and Start over
-          to put everything back. The explanation underneath is written to be read aloud.
+          {simEntry.template === 'anatomy-viewer' ? (
+            <>
+              Use the controls on the right to step through the parts one at a time — the diagram dims around whichever one you are on. Hover any
+              marker to see what it is, or hide the labels and ask the class to name them. The explanation underneath is written to be read aloud.
+            </>
+          ) : (
+            <>
+              Move the sliders on the right to change the setup — the drawing and the numbers update as you go. Press Play to start it, and Start
+              over to put everything back. The explanation underneath is written to be read aloud.
+            </>
+          )}
         </span>
       </p>
       <TemplateView entry={simEntry} />

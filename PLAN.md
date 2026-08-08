@@ -431,13 +431,30 @@ source type — table/formula-driven, not a general solver) plus an optional dra
 probe. Covers the Ch 12 field-line demos and, combined with the circuit template for current
 direction, Oersted's experiment and the right-hand thumb rule.
 
-### 6.5 Anatomy viewer template
+### 6.5 Anatomy viewer template — **built**
 
-New for the MVP. Config: `{ diagramId, labels: [{anchorId, text}], cutawayLayers? }`. Renders
-a simplified labelled SVG diagram (heart, nephron, eye, flower, neuron, brain, reproductive
-systems, ...) with the `engine-annotate` label auto-layout doing the leader-line/pill
-placement automatically. Most of Cluster F/G/H's "diagram" entries (as opposed to the
-handful with real process animation, see §6.6) are this template plus a new SVG.
+Config: `{ plate, view?, parts: [{ id, name, at, note, labelAt? }], walkOrder?, flows? }`. Renders a
+prepared SVG plate (heart, nephron, brain, flower, leaf, digestive, respiratory, endocrine,
+...) with the `engine-annotate` label auto-layout placing the leader lines. Most of the
+biology "diagram" entries — as opposed to the handful with real process animation, see §6.6 —
+are this template plus a plate. **Built: B-01, B-07, B-10, B-11, B-16, B-21, B-26, B-34 ship
+against it;** see §11 for the two decisions that were made in the building.
+
+**Deviation from the original text, adopted while building.** This section originally called
+for "a simplified labelled SVG diagram" drawn for the purpose, and for `cutawayLayers`.
+Neither survived contact with real drawings. Nothing is redrawn — the plates are donated
+diagrams, normalised by `tools/build-anatomy-plates.mjs` — and instead of cutaway layers the
+template has three label modes (**all**, **one at a time** with the rest of the drawing faded
+back, and **none**, which leaves the pointers in place so a class can be asked to name the
+parts). The third mode was not planned and is the one a teacher is most likely to reach for.
+
+`flows` was not planned either, and is what stops this template being a picture viewer. Most
+of these organs are only understandable as things with a direction, and "the right side pumps
+to the lungs" is a claim about where blood *goes*. A flow is a route in plate coordinates,
+traced along the vessel the drawing already draws, with a declared cargo
+(`deoxygenated-blood`, `air`, `food`, …) that fixes its colour — so blue means the same thing
+on the heart as it will on the lungs. Positions come from elapsed time rather than
+accumulated state, so the picture is the same after one long step as after many short ones.
 
 ### 6.6 Process timeline template
 
@@ -668,8 +685,38 @@ constant saying so: `DISPERSION_EXAGGERATION` for the prism spectrum, and
 themselves — including `CROWN_GLASS_CAUCHY`, which used to have the fudge baked into it — are
 real values.
 
-**Not yet built:** **anatomy viewer** and **process timeline** (§6.5–6.6) remain unbuilt.
-109 catalog entries are marked `planned`.
+**Not yet built:** **process timeline** (§6.6) remains unbuilt. 101 catalog entries are
+marked `planned`.
+
+The **anatomy viewer** (§6.5) is built, and Ch 5–7's labelled-diagram entries ship against
+it: B-01, B-07, B-10, B-11, B-16, B-21, B-26, B-34. Two things about it were decided in the
+building and are worth recording, because neither was in the section above.
+
+- **Part positions are read out of the drawings, not measured against them.** The plates are
+  donated diagrams that arrived with their own labels and leader lines, so each drawing
+  already knows where its parts are and where a name belongs. The build script removes the
+  text; the config gives the label back the position the artist chose, at the end of a leader
+  line that is already drawn. This is why an entry with fifteen parts is an afternoon's work
+  rather than an afternoon of measuring pixels. See docs/ANATOMY-PLATES.md.
+- **The plate gets a light ground of its own, in both themes.** These are ink-on-white
+  drawings with no background; on the app's dark stage their outlines and leader lines
+  disappear. Everything the template draws over a plate — labels, leaders, the scrim — is
+  therefore coloured for paper rather than for the theme. It is the one place in the project
+  where a colour is not a token, and the reason is that it is a property of the artwork.
+
+It is also the first template whose transport is **conditional**. A labelled diagram does not
+advance with time, so by default it offers a control for stepping through the parts rather
+than a Play button that would appear to do something and not. But a config may declare
+`flows` — routes traced along the vessels the drawing already shows, with something moving
+along them — and then there is something to run and the transport appears.
+`allSims.render.test.tsx` now asks for *controls* on every simulation page and for a
+transport only where the entry actually animates.
+
+B-11 uses it for the two circulations, and it is what turns that entry from a labelled
+picture into the demonstration the chapter is actually about: the two streams are visibly
+separate everywhere, which is the claim "double circulation" makes and the one a still
+diagram asks a class to take on trust. The same mechanism is what B-07 (food along the gut),
+B-10 (air down the airway) and B-16 (filtrate through the tubule) want next.
 
 The nine physics entries still outstanding are each blocked on something specific, recorded
 here rather than counted as nearly done:

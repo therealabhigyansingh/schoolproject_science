@@ -17,6 +17,23 @@ import { App } from './App.js';
  */
 const AVAILABLE = availableEntries();
 
+/**
+ * Whether an entry's scene advances with time, and so carries a transport.
+ *
+ * Every template but one always does. The anatomy viewer is a drawing a
+ * teacher talks over, and animates only when its config gives it something
+ * that flows — blood round the heart, air down an airway. Without that it
+ * offers no Play button rather than one that would appear to do something and
+ * not, which is why the check below asks for *controls* on every page and for
+ * a transport only where there is something to run.
+ */
+function isAnimated(id: string): boolean {
+  const entry = getSimEntry(id);
+  if (entry === undefined) return true;
+  if (entry.template !== 'anatomy-viewer') return true;
+  return ((entry.config as { flows?: readonly unknown[] }).flows?.length ?? 0) > 0;
+}
+
 afterEach(() => {
   cleanup();
 });
@@ -40,7 +57,11 @@ describe('every available catalog entry', () => {
 
     // Controls and the teacher-facing explanation are always present.
     expect(screen.getByText('Explanation')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Pause|Play/i })).toBeInTheDocument();
+    expect(container.querySelectorAll('input, select').length).toBeGreaterThan(0);
+
+    if (isAnimated(id)) {
+      expect(screen.getByRole('button', { name: /Pause|Play/i })).toBeInTheDocument();
+    }
   });
 
   /**
